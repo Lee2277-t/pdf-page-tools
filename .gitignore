@@ -1,0 +1,8 @@
+node_modules/
+desktop/runtime/
+release/
+refactor-backup/
+sites/
+__pycache__/
+**/__pycache__/
+tests/distribution-portable/

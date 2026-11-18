@@ -1,0 +1,39 @@
+name: Desktop packages
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: win, arch: x64 }
+          - { os: windows-latest, platform: win, arch: arm64 }
+          - { os: macos-latest, platform: mac, arch: x64 }
+          - { os: macos-latest, platform: mac, arch: arm64 }
+          - { os: ubuntu-22.04, platform: linux, arch: x64 }
+          - { os: ubuntu-22.04, platform: linux, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: corepack enable
+      - run: corepack prepare pnpm@11.25.0 --activate
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: pnpm exec electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFPageTools-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            release/desktop/*.exe
+            release/desktop/*.zip
+            release/desktop/*.dmg
+            release/desktop/*.AppImage
+            release/desktop/*.deb
+          if-no-files-found: error

@@ -1,0 +1,37 @@
+{
+  "name": "pdf-page-tools",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "author": "PDFPageTools",
+  "description": "Local PDF, Word and PowerPoint tools for web and desktop",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:web": "python scripts/build_release.py web",
+    "build:desktop": "electron-builder --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "44.9.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "app.pdfpagetools.desktop",
+    "productName": "PDFPageTools",
+    "electronVersion": "44.9.3",
+    "directories": { "output": "release/desktop" },
+    "files": ["desktop/*.cjs", "web/**/*", "package.json"],
+    "extraResources": [
+      { "from": "desktop/word_exact.ps1", "to": "native/word_exact.ps1" },
+      { "from": "desktop/ocr.ps1", "to": "native/ocr.ps1" }
+    ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "win": { "target": ["nsis", "zip"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.productivity" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Office", "maintainer": "PDFPageTools" }
+  }
+}

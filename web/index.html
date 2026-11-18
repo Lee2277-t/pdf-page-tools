@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="pt-inline" content="0">
+<meta name="theme-color" content="#101722">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233267dc'/%3E%3Cg fill='none' stroke='white' stroke-width='1.8'%3E%3Ccircle cx='9' cy='9' r='3.5'/%3E%3Ccircle cx='9' cy='23' r='3.5'/%3E%3Cpath d='m12 11 14 13M12 21 26 8'/%3E%3C/g%3E%3C/svg%3E">
+<title>PDF / Word / PPT 分页拆分工具</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="tool-page">
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="3.5"/><circle cx="9" cy="23" r="3.5"/><path d="m12 11 14 13M12 21 26 8"/></g></svg></span>
+    <div>
+      <h1>分页拆分工具</h1>
+      <p class="sub">PDF · Word · PowerPoint</p>
+    </div>
+  </div>
+  <div class="topright">
+    <span id="formTag" class="tag">网页版</span>
+    <a id="downloadApp" class="tag" href="downloads.html" hidden>下载 / 离线使用</a>
+    <button id="btnHelp" class="ghost">使用说明</button>
+  </div>
+</header>
+
+<main class="wrap" id="mainContent">
+  <div class="workspace-intro">
+    <h2>拆分、整理、合并文档</h2>
+    <p class="privacy-note">文件只在本机处理，不上传</p>
+  </div>
+  <section id="drop" class="drop">
+    <div class="drop-inner">
+      <span class="drop-visual"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 4H8a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V12Z"/><path d="M18 4v8h8M16 23V15m-4 4 4-4 4 4"/></svg></span>
+      <div class="drop-copy"><p class="drop-title">把文件拖到这里</p>
+      <p class="drop-hint">支持 PDF、Word（.docx）、PPT（.pptx），可一次添加多个文件。</p></div>
+      <div class="drop-btns">
+        <button id="btnPick" class="primary">选择文件</button>
+        <button id="btnPickFolder" class="ghost">选择整个文件夹</button>
+      </div>
+    </div>
+    <input id="fileInput" type="file" multiple accept=".pdf,.docx,.pptx" hidden>
+    <input id="dirInput" type="file" webkitdirectory multiple hidden>
+  </section>
+
+  <section class="files" id="filesSection">
+    <div class="files-head">
+      <h2>要处理的文件 <span id="fileCount" class="file-count" aria-live="polite">0</span></h2>
+      <div class="files-tools">
+        <label class="chk"><input type="checkbox" id="chkAllSame"> 全部文件用同一套拆法</label>
+        <button id="btnClear" class="ghost sm" disabled>清空</button>
+      </div>
+    </div>
+    <ul id="fileList" class="file-list"></ul>
+    <div id="filesEmpty" class="empty-state"><span class="empty-symbol" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 4H8a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V12Z"/><path d="M18 4v8h8M16 23V15m-4 4 4-4 4 4"/></svg></span><div><strong>还没有文件</strong><p>在上面添加 PDF、Word 或 PPT，再选一种处理方式。</p><p class="format-note">旧版 .doc / .ppt 请先在 Office 中另存为 .docx / .pptx。</p></div></div>
+  </section>
+
+  <section id="workbench" class="workbench" hidden>
+    <div class="tabs" id="tabs" aria-label="文档处理方式">
+      <button class="tab active" data-tab="split" aria-pressed="true">拆分</button>
+      <button class="tab" data-tab="arrange" aria-pressed="false">页面整理</button>
+      <button class="tab" data-tab="merge" aria-pressed="false">合并</button>
+      <button class="tab" data-tab="compress" aria-pressed="false">压缩</button>
+      <button class="tab" data-tab="diff" aria-pressed="false">两版对比</button>
+    </div>
+
+    <div class="panel" data-panel="split">
+      <div class="row">
+        <label>拆分方式</label>
+        <select id="mode"></select>
+        <span id="modeHint" class="hint"></span>
+      </div>
+      <div class="row" id="rowN" hidden>
+        <label>每隔几页一个文件</label>
+        <input type="number" id="optN" min="1" value="10" class="num">
+      </div>
+      <div class="row" id="rowRanges" hidden>
+        <label>要哪些页</label>
+        <input type="text" id="optRanges" placeholder="例如 1-3;5;8-10（分号 = 另存一份；也支持 7-3 / z / r1 / x3 / :odd）" class="wide">
+      </div>
+      <div class="row" id="rowCuts" hidden>
+        <label>从这些页开始，各另起一份</label>
+        <input type="text" id="optCuts" placeholder="例如 6,13,25" class="wide">
+      </div>
+      <div class="row" id="rowLevel" hidden>
+        <label>按第几级拆</label>
+        <select id="optLevel"><option value="1">第 1 级（大章）</option><option value="2">第 2 级（小节）</option><option value="3">第 3 级</option></select>
+      </div>
+      <div class="row" id="rowWordBreak" hidden>
+        <label>跨页的段落 / 表格</label>
+        <label class="chk"><input type="checkbox" id="optSplitBreak" checked> 在分页处切断（推荐，这样每份才算一页）</label>
+      </div>
+      <div class="row" id="rowSize" hidden>
+        <label>每份大约</label>
+        <input type="number" id="optSize" min="0.1" step="0.1" value="10" class="num"> <span class="unit">MB</span>
+      </div>
+      <div class="row" id="rowKeyword" hidden>
+        <label>关键词</label>
+        <input type="text" id="optKeyword" placeholder="例如 发票;验收单（用分号隔开）" class="wide">
+        <span class="hint" id="kwOcrHint"></span>
+      </div>
+      <div class="row" id="rowSelMerge" hidden>
+        <label class="radio"><input type="radio" name="selmode" value="each" checked> 勾选的页各自一个文件</label>
+        <label class="radio"><input type="radio" name="selmode" value="one"> 勾选的页合成一个文件</label>
+      </div>
+
+      <div class="docinfo" id="docInfo"></div>
+
+      <div id="chkBox" hidden>
+        <div class="picker-head">
+          <h3>结构体检</h3>
+          <span id="chkSum" class="muted"></span>
+          <button class="ghost sm" id="btnChkExport" hidden>导出体检报告</button>
+          <button class="ghost sm" id="btnChkClose">收起</button>
+        </div>
+        <ul id="chkList" class="results"></ul>
+      </div>
+
+      <div id="metaBox" hidden>
+        <div class="picker-head">
+          <h3>清除隐私信息</h3>
+          <span id="metaSum" class="muted"></span>
+          <button class="ghost sm" id="btnMetaExport" hidden>导出清单</button>
+          <button class="ghost sm" id="btnMetaClose">收起</button>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="metaInfo" checked> 文档信息（作者·标题·时间）</label>
+          <label class="radio"><input type="checkbox" id="metaXmp" checked> XMP 履历</label>
+          <label class="radio"><input type="checkbox" id="metaFiles" checked> 附件与表单原始数据</label>
+          <label class="radio"><input type="checkbox" id="metaAnnot" checked> 批注的作者与时间</label>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="metaNeutral"> 清完后改署名为本工具</label>
+          <label class="radio"><input type="checkbox" id="metaPurgeOrphans"> 连历史对象一起清</label>
+          <label class="radio" id="metaForceWrap" hidden><input type="checkbox" id="metaForce"> 这份有签名，确认作废签名再清</label>
+          <button id="btnMetaRun">开始清洗</button>
+          <span class="hint">不填下面要抹的字，页面正文一个字都不改，只拆外壳上这些信息。</span>
+        </div>
+        <div class="row">
+          <label>顺手抹掉页面上的字<span class="muted">（可选）</span></label>
+          <input type="text" id="redactWords" class="wide" placeholder="要抹掉的词，用分号隔开，例如 张三;13800000000" autocomplete="off">
+          <input type="text" id="redactPages" class="num" placeholder="页码，留空＝整份" autocomplete="off">
+        </div>
+        <div class="row">
+          <label>按规律抹<span class="muted">（可选，一行一个正则，同义词写 张三|张先生）</span></label>
+          <textarea id="redactPats" class="wide" rows="2" placeholder="例如 1[3-9]\d{9}（手机号）、\d{17}[\dXx]（身份证号）；不分大小写，空白不算字" autocomplete="off"></textarea>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="chkHidden" checked> 连页面上看不见的字一起抹</label>
+          <span class="hint">批注正文、表单填写值、书签标题，以及它们画在纸上的那段内容流，都在扫描和删除范围内；签好名的表单值不动。</span>
+        </div>
+        <div class="row">
+          <label>圈一块抹掉<span class="muted">（可选，尺寸填毫米，从这一页显示出来的左上角量）</span></label>
+          <input type="text" id="redactAreaPage" class="num" placeholder="页码" autocomplete="off">
+          <input type="text" id="redactAreaTop" class="num" placeholder="距上" autocomplete="off">
+          <input type="text" id="redactAreaLeft" class="num" placeholder="距左" autocomplete="off">
+          <input type="text" id="redactAreaW" class="num" placeholder="宽" autocomplete="off">
+          <input type="text" id="redactAreaH" class="num" placeholder="高" autocomplete="off">
+          <select id="redactAreaColor" title="盖下来的颜色">
+            <option value="0">盖黑</option>
+            <option value="1">盖白</option>
+          </select>
+          <button id="btnAreaAdd">加一个圈</button>
+        </div>
+        <ul id="redactAreaList" class="results" hidden></ul>
+        <div class="row">
+          <span class="hint">圈到的那一行字整条抹掉，再盖一块实心色；圈里的图片只能盖住，图片本身还在文件里，会照实报数。</span>
+        </div>
+        <ul id="metaList" class="results"></ul>
+      </div>
+
+      <div id="attBox" hidden>
+        <div class="picker-head">
+          <h3>内嵌附件</h3>
+          <span id="attSum" class="muted"></span>
+          <button class="ghost sm" id="btnAttAll" hidden>全部导出</button>
+          <button class="ghost sm" id="btnAttDel" hidden>删除勾选的</button>
+          <button class="ghost sm" id="btnAttDelAll" hidden>全部删除</button>
+          <button class="ghost sm" id="btnAttClose">收起</button>
+        </div>
+        <ul id="attList" class="results"></ul>
+        <ul id="attRes" class="results" hidden></ul>
+      </div>
+
+      <div id="formBox" hidden>
+        <div class="picker-head">
+          <h3>填表格字段</h3>
+          <span id="formSum" class="muted"></span>
+          <button class="ghost sm" id="btnFormExport" hidden>导出字段清单</button>
+          <button class="ghost sm" id="btnFormClose">收起</button>
+        </div>
+        <div class="row">
+          <span class="hint">只改「填进去的值」，页面的字、线、表格框一个字都不动；签好名的字段与只读字段一律不碰。</span>
+        </div>
+        <div class="row">
+          <button class="ghost sm" id="btnFormReload">重新读一遍字段</button>
+          <label class="radio" id="formXfaWrap" hidden><input type="checkbox" id="formDropXfa"> 顺带删掉这份里的 XFA 副本</label>
+          <button id="btnFormRun">生成填好的副本</button>
+          <button class="ghost sm" id="btnFormFlat"
+            title="把纸面上的值固定下来：逐页把控件外观画进正文，再删掉控件与 /AcroForm。签过名、带 XFA、要求阅读器重绘的件会被拦下">压平表单</button>
+          <span class="hint" id="formTip"></span>
+        </div>
+        <div id="formList" class="formgrid"></div>
+        <ul id="formOut" class="results"></ul>
+      </div>
+
+      <div id="markBox" hidden>
+        <div class="picker-head">
+          <h3>盖水印</h3>
+          <span id="markSum" class="muted"></span>
+          <button class="ghost sm" id="btnMarkClose">收起</button>
+        </div>
+        <div class="row">
+          <label>水印用什么</label>
+          <label class="radio"><input type="radio" name="wmkind" value="text" checked> 文字</label>
+          <label class="radio"><input type="radio" name="wmkind" value="image"> 图片</label>
+          <button class="ghost sm" id="btnWmPick" hidden>选图片…</button>
+          <input type="file" id="wmImage" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+          <span id="wmImgName" class="muted">没选图片</span>
+          <img id="wmThumb" alt="" hidden style="height:24px;max-width:90px;background:#fff;border-radius:4px">
+        </div>
+        <div class="row" id="wmRowText">
+          <label>水印上的字</label>
+          <input type="text" id="wmText" class="wide" placeholder="例如 内部资料 · 请勿外传" autocomplete="off">
+        </div>
+        <div class="row" id="wmRowVary">
+          <span class="muted">写 <b>{n}</b> 是页码、<b>{total}</b> 是总页数，会自动按页变（例：内部资料 · 第 {n} 页 / 共 {total} 页）。每页各烘一张图，所以页数多时文件会大一点。</span>
+        </div>
+        <div class="row">
+          <label>怎么铺</label>
+          <label class="radio"><input type="radio" name="wmstyle" value="tile" checked> 整页斜着铺满</label>
+          <label class="radio"><input type="radio" name="wmstyle" value="single"> 只盖一块</label>
+          <select id="wmPos" title="只盖一块时放在哪">
+            <option value="c">居中</option>
+            <option value="tl">左上</option>
+            <option value="tr">右上</option>
+            <option value="bl">左下</option>
+            <option value="br">右下</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>叠在哪</label>
+          <label class="radio"><input type="radio" name="wmlayer" value="fore" checked> 压在正文上面</label>
+          <label class="radio"><input type="radio" name="wmlayer" value="back"> 垫在正文下面（不挡字）</label>
+          <span class="muted">扫描页整页是一张照片，垫在下面会被挡住，这类页要选「压在正文上面」。</span>
+        </div>
+        <div class="row">
+          <label id="labWmSize">字号<span class="muted">（磅）</span></label>
+          <input type="text" id="wmSize" class="num" placeholder="铺满 16 / 一块 44" autocomplete="off">
+          <label id="labWmWidth" hidden>图宽<span class="muted">（磅）</span></label>
+          <input type="text" id="wmWidth" class="num" placeholder="铺满 120 / 一块 260" autocomplete="off" hidden>
+          <label>斜度<span class="muted">（度）</span></label>
+          <input type="text" id="wmAngle" class="num" placeholder="铺满 30 / 一块 0" autocomplete="off">
+          <label>不透明度<span class="muted">（0.02～1）</span></label>
+          <input type="text" id="wmOpacity" class="num" placeholder="0.16" autocomplete="off">
+        </div>
+        <div class="row">
+          <label>铺满时间距<span class="muted">（磅）</span></label>
+          <input type="text" id="wmGap" class="num" placeholder="24" autocomplete="off">
+          <label>离边<span class="muted">（磅）</span></label>
+          <input type="text" id="wmMargin" class="num" placeholder="10" autocomplete="off">
+          <select id="wmColor" title="水印颜色">
+            <option value="120,120,120">淡灰</option>
+            <option value="60,60,60">深灰</option>
+            <option value="190,60,60">淡红</option>
+          </select>
+          <input type="text" id="wmPages" class="num" placeholder="页码，留空＝整份" autocomplete="off">
+        </div>
+        <div class="row">
+          <button id="btnWmRun">生成带水印的副本</button>
+          <span class="hint">留空就用括号里的默认值。水印是另贴的一层透明图，原有内容和页数不变；放不下的页原样保留，面板会照实报数。</span>
+        </div>
+        <ul id="markList" class="results"></ul>
+      </div>
+
+      <div id="pnBox" hidden>
+        <div class="picker-head">
+          <h3>加页码</h3>
+          <span id="pnSum" class="muted"></span>
+          <button class="ghost sm" id="btnPnClose">收起</button>
+        </div>
+        <div class="row">
+          <label>页码怎么写</label>
+          <input type="text" id="pnFormat" class="wide" placeholder="留空＝{n}；例：第 {n} 页 / 共 {total} 页" autocomplete="off">
+        </div>
+        <div class="row">
+          <label>放哪</label>
+          <select id="pnPos">
+            <option value="bc">底部居中</option>
+            <option value="bl">左下角</option>
+            <option value="br">右下角</option>
+            <option value="tc">顶部居中</option>
+            <option value="tl">左上角</option>
+            <option value="tr">右上角</option>
+          </select>
+          <label>字号<span class="muted">（磅）</span></label>
+          <input type="text" id="pnSize" class="num" placeholder="10" autocomplete="off">
+          <label>离边<span class="muted">（磅）</span></label>
+          <input type="text" id="pnMargin" class="num" placeholder="28" autocomplete="off">
+        </div>
+        <div class="row">
+          <label>起始页码</label>
+          <input type="text" id="pnStart" class="num" placeholder="1" autocomplete="off">
+          <select id="pnColor" title="页码颜色">
+            <option value="0.35,0.35,0.35">淡灰</option>
+            <option value="0.15,0.15,0.15">深灰</option>
+            <option value="0.75,0.2,0.2">淡红</option>
+          </select>
+          <input type="text" id="pnPages" class="num" placeholder="页码，留空＝整份" autocomplete="off">
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="pnLabels" checked> 同时写页码标签</label>
+          <span class="muted">阅读器的页码栏、打印时的页码按它走；只在「整份都加 + 起始不是 1 + 原件本来没标签」时才写，其余情况纸面照加、标签不写</span>
+        </div>
+        <div class="row">
+          <button id="btnPnRun">生成加好页码的副本</button>
+          <span class="hint">页码写在纸面上，能选中、能搜索，原有内容与页数不变。格式只收英文和数字（内置 Helvetica 字体），中文请改用「盖水印」。只填了页码的页会从「起始页码」顺着排。</span>
+        </div>
+        <ul id="pnList" class="results"></ul>
+      </div>
+
+      <div id="rotBox" hidden>
+        <div class="picker-head">
+          <h3>转方向</h3>
+          <span id="rotSum" class="muted"></span>
+          <button class="ghost sm" id="btnRotClose">收起</button>
+        </div>
+        <div class="row">
+          <label>转多少</label>
+          <select id="rotAngle">
+            <option value="90">顺时针 90°</option>
+            <option value="180">180°（倒过来）</option>
+            <option value="270">逆时针 90°</option>
+            <option value="0">0°（摆正 / 复位）</option>
+          </select>
+          <label>怎么算</label>
+          <select id="rotMode">
+            <option value="add">在当前方向上再转</option>
+            <option value="set">直接设为这个角度</option>
+          </select>
+          <input type="text" id="rotPages" class="num" placeholder="页码，留空＝整份" autocomplete="off">
+        </div>
+        <div class="row">
+          <button id="btnRotRun">生成转好方向的副本</button>
+          <span class="hint">只改每页的方向标记，正文、批注、书签和页数都不变。用来翻正倒着扫的页，不用重排。</span>
+        </div>
+        <ul id="rotList" class="results"></ul>
+      </div>
+
+      <div id="nupBox" hidden>
+        <div class="picker-head">
+          <h3>拼图（几合 1）</h3>
+          <span id="nupSum" class="muted"></span>
+          <button class="ghost sm" id="btnNupClose">收起</button>
+        </div>
+        <div class="row">
+          <label>一张纸上摆几页</label>
+          <input type="text" id="nupRows" class="num" placeholder="行，如 2" autocomplete="off">
+          <span class="muted">行 ×</span>
+          <input type="text" id="nupCols" class="num" placeholder="列，如 1" autocomplete="off">
+          <label>怎么排</label>
+          <label class="radio"><input type="radio" name="nuporder" value="row" checked> 先横着填满一行</label>
+          <label class="radio"><input type="radio" name="nuporder" value="col"> 先竖着填满一列</label>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupBooklet"> 排成小册子（骑马钉：折一道、订书钉在折缝上）</label>
+          <span class="muted" id="nupBookletNote">勾上：固定一张纸正反各摆 2 页，页序按折完后的读序重排，凑不满的补白页；打印选双面、长边翻转</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupUniform"> 整张纸统一缩放（大页小页混排时按这张纸最小的那格缩）</label>
+          <span class="muted" id="nupUniformNote">不勾：每格各缩各的，小页会放大填满格子；勾上：同一张纸上的每一格共用一个倍率，小页不放大、大页多缩一点，字的大小更齐（每张纸各算各的）</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupAnnots" checked> 批注和链接跟着搬</label>
+          <span class="muted" id="nupAnnotsNote">勾上：原页的高亮、便签、图章与链接按同一比例摆进格子，内部跳转落到目标页所在的那张纸；表单控件不搬（拼完填不了），产物会逐项报数</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupFlat" checked> 把控件上填的值印到纸上</label>
+          <span class="muted" id="nupFlatNote">勾上：表单里已经填好的字（输入框、勾选、下拉）连同样式一起印进格子，打出来就是屏幕上看到的样子；代价是拼完不能再改。不勾：这些值在拼版产物里看不到（原来就是这样，屏幕上看得见、打出来没有）</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupOutline" checked> 生成书签目录（每页一条）</label>
+          <span class="muted" id="nupOutlineNote">勾上：产物左侧目录里每个原页一条书签，点一下跳到这一页缩放后的左上角；一页拼了几格只留一条。想照搬原件自己的目录就再勾下面那条</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupOutlineSrc"> 沿用原件书签（有就照搬标题与层级，没有就按每页一条）</label>
+          <span class="muted" id="nupOutlineSrcNote">勾上：读原件自己的目录树，标题、层级照搬，每条指到那一页拼进的第一个格子；原页没拼进来的条目丢掉、还有子条目的分组标题保留，面板照实报搬了几条、丢了几条。原件没有书签就退回每页一条</span>
+        </div>
+        <div class="row">
+          <label class="radio"><input type="checkbox" id="nupPageNum"> 每格印原页码（小字，底部居中）</label>
+          <span class="muted" id="nupPageNumNote">勾上：每格底下印一行 p.原页码（如 p.3），混在一起打印也能对上号；字只画在拼好的纸上、不改原页正文，格子太小（宽不到 20 磅或高不到 12 磅）的那格不印并报数</span>
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="nupCapOn"> 每份产物不超过</label>
+          <input type="number" id="nupCapMB" min="0.02" max="2048" step="0.1" value="5" class="num"> <span class="unit">MB</span>
+          <span class="muted" id="nupCapNote">勾上：拼好的 PDF 超过这个体积就先压一遍（内嵌照片重压、嵌入字体瘦身），压到最小还超就如实说「还是超」，不假装达标；不勾＝不压</span>
+        </div>
+        <div class="row">
+          <label>纸用哪张</label>
+          <select id="nupSheet">
+            <option value="source">跟原件一样大</option>
+            <option value="a4">A4</option>
+            <option value="a3">A3</option>
+            <option value="a5">A5</option>
+            <option value="b4">B4</option>
+            <option value="letter">Letter</option>
+            <option value="legal">Legal</option>
+            <option value="tabloid">Tabloid</option>
+            <option value="custom">自己填宽高…</option>
+          </select>
+          <label class="radio"><input type="checkbox" id="nupLand"> 纸横过来放</label>
+          <label id="labNupW" hidden>纸宽<span class="muted">（磅）</span></label>
+          <input type="text" id="nupW" class="num" placeholder="595.28" autocomplete="off" hidden>
+          <label id="labNupH" hidden>纸高<span class="muted">（磅）</span></label>
+          <input type="text" id="nupH" class="num" placeholder="841.89" autocomplete="off" hidden>
+        </div>
+        <div class="row">
+          <label>边距<span class="muted">（磅）</span></label>
+          <input type="text" id="nupMargin" class="num" placeholder="12" autocomplete="off">
+          <label>格距<span class="muted">（磅）</span></label>
+          <input type="text" id="nupGap" class="num" placeholder="12" autocomplete="off">
+          <label class="radio"><input type="checkbox" id="nupBorder"> 每格画一圈细线</label>
+          <input type="text" id="nupPages" class="num" placeholder="页码，留空＝整份" autocomplete="off">
+        </div>
+        <div class="row">
+          <button id="btnNupRun">生成拼好的副本</button>
+          <span class="hint">留空用默认值：2 行 1 列、纸跟原件一样大、边距和格距各 12 磅。每格等比缩小，带转向的页先转正；末张摆不满会留空格，面板逐页报数。</span>
+        </div>
+        <ul id="nupList" class="results"></ul>
+      </div>
+
+      <div class="picker-head" id="pickerHead" hidden>
+        <span id="pickerCount" class="muted">已选 0 项</span>
+        <div>
+          <button class="ghost sm" id="btnSelAll">全选</button>
+          <button class="ghost sm" id="btnSelNone">清空选择</button>
+          <button class="ghost sm" id="btnSelInv">反选</button>
+          <button class="ghost sm" id="btnSelOdd">只选奇数页</button>
+          <button class="ghost sm" id="btnSelEven">只选偶数页</button>
+        </div>
+      </div>
+      <div id="preview" class="preview"></div>
+    </div>
+
+    <div class="panel" data-panel="arrange" hidden>
+      <p class="tip">在这里可以调页序、转方向、删掉不要的页。点一下选中，按住 Ctrl 能选多个；直接拖动缩略图也能换位置。改完点最下面的「生成新文件」。</p>
+      <div class="org-head">
+        <span id="orgWho" class="muted"></span>
+        <span id="orgCount" class="muted"></span>
+      </div>
+      <div class="row org-tools" id="orgToolsPdf">
+        <button class="ghost sm" id="btnOrgLeft">◀ 前移</button>
+        <button class="ghost sm" id="btnOrgRight">后移 ▶</button>
+        <button class="ghost sm" id="btnOrgRotL">↺ 左转</button>
+        <button class="ghost sm" id="btnOrgRotR">↻ 右转</button>
+        <button class="ghost sm" id="btnOrgBlank">插入空白页</button>
+        <button class="ghost sm" id="btnOrgDup">复制一份</button>
+        <button class="ghost sm" id="btnOrgDel">删除</button>
+      </div>
+      <div class="row org-tools org-crop" id="orgToolsCrop" hidden>
+        <label class="muted">裁掉页边空白（毫米）</label>
+        <label class="mm">上<input type="number" id="cropT" min="0" max="200" step="0.5"></label>
+        <label class="mm">下<input type="number" id="cropB" min="0" max="200" step="0.5"></label>
+        <label class="mm">左<input type="number" id="cropL" min="0" max="200" step="0.5"></label>
+        <label class="mm">右<input type="number" id="cropR" min="0" max="200" step="0.5"></label>
+        <button class="ghost sm" id="btnCropApply">裁掉这些边</button>
+        <button class="ghost sm" id="btnCropAuto">自动找边界</button>
+        <button class="ghost sm" id="btnCropClear">不裁了</button>
+        <span class="hint">只对选中的页有效；方向按你看到的页面算，虚线框就是最后留下的范围</span>
+      </div>
+      <div class="row org-tools org-insert" id="orgToolsInsert" hidden>
+        <label class="muted">插入别的文件：</label>
+        <select id="orgInsertFile"></select>
+        <input type="text" id="orgInsertRange" class="num" placeholder="页码，如 2-4（留空 = 整份）">
+        <button class="ghost sm" id="btnOrgInsert">插入这些页</button>
+        <span class="hint">同类型才能插（PDF 插 PDF，PPT 插 PPT）；插在选中页后面</span>
+      </div>
+      <div class="row org-tools" id="orgToolsAll">
+        <button class="ghost sm" id="btnOrgUndo">撤销</button>
+        <button class="ghost sm" id="btnOrgRedo">重做</button>
+        <button class="ghost sm" id="btnOrgSelAll">全选</button>
+        <button class="ghost sm" id="btnOrgSelNone">取消选择</button>
+        <button class="ghost sm" id="btnOrgFindBlank">找出空白页</button>
+        <button class="ghost sm" id="btnOrgReset">恢复原样</button>
+      </div>
+      <div id="orgGrid" class="preview org"></div>
+    </div>
+
+    <div class="panel" data-panel="merge" hidden>
+      <p class="tip">下面这些 PDF 会按顺序合成一个。用 ↑ ↓ 调顺序，点 ✕ 可以让它不参加；每个文件后面还能只取其中几页（留空 = 整份都要）。</p>
+      <div id="mergeList" class="merge-list"></div>
+      <p id="mergeEmpty" class="muted">还没有 PDF。把 PDF 拖到最上面的虚线框里，或点下面的「添加 PDF」。</p>
+      <p id="mergeBad" class="muted" hidden></p>
+      <div class="row">
+        <button class="ghost sm" id="btnMergeAdd">添加 PDF</button>
+        <span class="hint">至少要 2 个 PDF 才能合并</span>
+      </div>
+      <div class="row">
+        <label>合并后的书签</label>
+        <select id="mergeBm">
+          <option value="file">每个文件一组（推荐）</option>
+          <option value="flat">全部平铺成一列</option>
+          <option value="none">不要书签</option>
+        </select>
+        <span class="hint">原文件里的目录会跟着页码自动改</span>
+      </div>
+    </div>
+
+    <div class="panel" data-panel="compress" hidden>
+      <p class="tip">把里面的照片、扫描图重新压小，顺手还能把没再用到的字形从嵌入字体里删掉；文字、表格、线条的位置一概不动。原文件不会被改动，结果另存一份。</p>
+      <div class="row">
+        <label>目标体积</label>
+        <input type="number" id="cmpTarget" min="0.05" step="0.05" placeholder="留空" class="num"> <span class="unit">MB</span>
+        <span class="hint">填了就反复试压，尽量不超过它；留空就按下面的清晰度压一次</span>
+      </div>
+      <div class="row">
+        <label>图片清晰度</label>
+        <select id="cmpDpi">
+          <option value="300">最高（要打印，300 dpi）</option>
+          <option value="200">高（200 dpi）</option>
+          <option value="150" selected>中（150 dpi，推荐）</option>
+          <option value="96">省空间（96 dpi，只在屏幕看）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>图片画质</label>
+        <select id="cmpQ">
+          <option value="0.85">高（文件大一点）</option>
+          <option value="0.72" selected>中（推荐）</option>
+          <option value="0.55">低（文件最小，细看有块）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="chkSubset" checked> 顺便瘦字体</label>
+        <span class="muted">把这份文件没用到的字形从嵌入字体里删掉，字一个不少；图片压不动的那种「一整份字体」就靠这一步</span>
+      </div>
+      <div class="row">
+        <label>说明</label>
+        <span class="hint">扫描件效果最明显。整份都是文字的文件本来就不大，压不动时会如实告诉你，不会硬塞一份更大的。</span>
+      </div>
+      <div class="docinfo" id="cmpInfo"></div>
+    </div>
+
+    <div class="panel" data-panel="diff" hidden>
+      <p class="tip">把同一份文件的旧版、新版都拖进来，逐页比文字、版式、图片数、批注数，以及文件信息、书签和表单。先按内容对齐页序，再逐页配对；插页、删页会先报挪了几页。对比不写文件，结论可导出 CSV。</p>
+      <div class="row">
+        <label>旧版</label>
+        <select id="diffA"></select>
+      </div>
+      <div class="row">
+        <label>新版</label>
+        <select id="diffB"></select>
+        <button class="ghost sm" id="btnDiffSwap">交换新旧</button>
+      </div>
+      <p class="hint">两边选同一份可以自比，确认文件没被动过。纯图片页重新编码后可能对不齐，会退回按页序配对。</p>
+      <div class="docinfo" id="diffInfo"></div>
+      <div class="row">
+        <label>像素</label>
+        <label class="chk"><input type="checkbox" id="diffPixel"> 也逐页比像素（扫描件 / 看图改没改，慢一些）</label>
+        <span class="hint">只比文字 / 版式 / 图数已经看出不同的页：两边按同一宽度渲染后逐像素对，容差 16/255；两边页面尺寸不同（比如裁过边）时只比共同可见的那块。最多 60 页，超出的会如实说没比。</span>
+      </div>
+      <div class="row">
+        <label>差异图</label>
+        <button class="ghost sm" id="btnDiffPx" disabled>看差异图</button>
+        <span class="hint">把纸面真变了的页叠出来：旧版压成浅灰，相差超过容差的像素涂红。最多画前 6 页。</span>
+      </div>
+      <div id="diffPxBox" class="pxbox" hidden>
+        <div class="pxbox-head">
+          <span class="hint" id="diffPxCap"></span>
+          <button class="ghost sm" id="btnDiffPxClose">收起</button>
+        </div>
+        <div class="pxbox-list" id="diffPxCanvas"></div>
+      </div>
+      <div class="row">
+        <label>报告</label>
+        <button class="ghost sm" id="btnDiffReport" disabled>导出对比报告（CSV）</button>
+        <span class="hint">把变化页和文件信息、书签、表单的差异存成一张 CSV。</span>
+      </div>
+    </div>
+
+    <div class="output">
+      <details id="nameSettings" class="adv">
+        <summary>文件怎么命名（可选，不改也行）</summary>
+        <div class="row">
+          <label>命名格式</label>
+          <input type="text" id="nameTpl" class="wide" value="{name}_第{i}份_{start}-{end}页">
+        </div>
+        <div class="tpl-hint">
+          可用：<code>{name}</code> 原文件名 <code>{i}</code> 第几份 <code>{start}</code> 起页 <code>{end}</code> 止页 <code>{title}</code> 标题 <code>{count}</code> 页数 <code>{pages}</code> 页码
+        </div>
+        <div class="row">
+          <label>序号补零</label>
+          <input type="number" id="optPad" min="1" max="6" value="2" class="num">
+          <span class="hint">填 2 会得到「第01份」</span>
+        </div>
+      </details>
+      <details id="lockSettings" class="adv">
+        <summary>给产出的 PDF 加打开密码（可选）</summary>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="chkLock"> 给拆出来的 PDF 加密码</label>
+        </div>
+        <div class="row">
+          <label>打开密码</label>
+          <input type="password" id="lockUser" class="mid" placeholder="别人打开文件时要输入的密码" autocomplete="new-password">
+        </div>
+        <div class="row">
+          <label>管理密码</label>
+          <input type="password" id="lockOwner" class="mid" placeholder="留空就和打开密码一样" autocomplete="new-password">
+        </div>
+        <div class="row">
+          <label>加密强度</label>
+          <select id="lockAlg">
+            <option value="aes256" selected>高（AES-256，推荐）</option>
+            <option value="aes128">中（AES-128，老一点的阅读器也认）</option>
+            <option value="rc4">兼容（RC4-128，最老的阅读器也认）</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>不许对方</label>
+          <label class="chk"><input type="checkbox" id="lockCopy"> 复制文字</label>
+          <label class="chk"><input type="checkbox" id="lockPrint"> 打印</label>
+          <label class="chk"><input type="checkbox" id="lockModify"> 修改</label>
+        </div>
+        <div class="row">
+          <span class="hint">密码只写进产出的 PDF，忘了就打不开；Word / PPT 产物不受影响。</span>
+        </div>
+      </details>
+      <div class="row" id="rowOpenValidate">
+        <label class="chk"><input type="checkbox" id="chkOpen"> 做完自动打开保存位置</label>
+        <label class="chk"><input type="checkbox" id="chkValidate"> 拆分完自动校验每份（页数 / 文字 / 媒体）</label>
+      </div>
+      <div class="row" id="rowExtract">
+        <label class="chk"><input type="checkbox" id="chkTxt"> 每份旁边再放一份文字稿（.txt，能搜索）</label>
+        <label class="chk"><input type="checkbox" id="chkImg"> 把里面的图片也导出来（jpg / jp2）</label>
+      </div>
+      <div class="row" id="rowStamp">
+        <label class="chk"><input type="checkbox" id="chkStamp"> 在每页角落印上来源标记（如「文件名.pdf 第 3 页」）</label>
+        <select id="stampPos" title="印在哪个角">
+          <option value="br">右下角</option>
+          <option value="bl">左下角</option>
+          <option value="tr">右上角</option>
+          <option value="tl">左上角</option>
+        </select>
+      </div>
+      <div class="row" id="rowCap">
+        <label class="chk"><input type="checkbox" id="chkCap"> 每份产物不超过</label>
+        <input type="number" id="capMB" min="0.2" max="2048" step="0.1" value="5" class="num"> <span class="unit">MB</span>
+        <span class="muted">超了先压图片，再瘦嵌入的字体；两条都压不动的照样交出并写明「还是超」</span>
+      </div>
+      <div class="row outrow" id="rowOut">
+        <div class="outchoice">
+          <label class="radio"><input type="radio" name="out" value="zip" checked> 打包成一个 ZIP 下载</label>
+          <label class="radio"><input type="radio" name="out" value="dir"> 直接存到文件夹：</label>
+          <button class="ghost sm" id="btnPickDir">选择文件夹</button>
+          <span id="dirLabel" class="muted">未选择</span>
+        </div>
+      </div>
+      <div class="run">
+        <button id="btnRun" class="big primary">开始拆分</button>
+        <button id="btnStop" class="ghost" hidden>停止</button>
+        <button class="ghost sm" id="btnLog" hidden>操作留痕（0 条）</button>
+        <span id="status" class="status"></span>
+      </div>
+      <div class="bar"><div id="barFill"></div></div>
+      <ul id="results" class="results"></ul>
+      <div id="valBox" hidden>
+        <div class="picker-head">
+          <h3>校验结果</h3>
+          <span id="valSum" class="muted"></span>
+          <button class="ghost sm" id="btnValExport" hidden>导出校验清单</button>
+        </div>
+        <ul id="valList" class="results"></ul>
+      </div>
+      <div id="logBox" hidden>
+        <div class="picker-head">
+          <h3>操作留痕</h3>
+          <span id="logSum" class="muted"></span>
+          <button class="ghost sm" id="btnLogExport">导出留痕表</button>
+          <button class="ghost sm" id="btnLogClose">收起</button>
+        </div>
+        <ul id="logList" class="results"></ul>
+        <p class="hint">记下每份文件做过什么：自动修复、结构体检、清洗抹字（含读不出的页）、产出了几份、哪一步失败。只记动作和结果，不记正文。</p>
+      </div>
+    </div>
+  </section>
+
+  <details id="helpBox" class="help">
+    <summary>使用说明（点开）</summary>
+    <div class="help-body">
+      <h3>怎么用</h3>
+      <ol>
+        <li>把文件拖进最上面的虚线框（可以一次拖很多个）。</li>
+        <li>选一种拆法。最常用的是「每页一个文件」。</li>
+        <li>点「开始拆分」。结果打包成 ZIP 下载，也可以直接存到文件夹。</li>
+      </ol>
+      <h3>常见用法</h3>
+      <ul>
+        <li><b>上百页 PPT 要拆开用</b>：拖入 PPT → 选「每页幻灯片一个文件」→ 开始拆分。</li>
+        <li><b>审计要把证明拆成一页一页</b>：拖入 PDF → 选「每页一个文件」。</li>
+        <li><b>只要其中几页</b>：在预览里点选页面 → 选「只拆我勾选的页」。</li>
+        <li><b>含「发票」的页单独拿出来</b>：选「把含关键词的页单独拆出」，填上关键词。</li>
+        <li><b>把几个 PDF 合成一个</b>：拖入 PDF → 点「合并」→ 调好顺序 → 合并。</li>
+        <li><b>怀疑文件坏了一半</b>：拖入 PDF → 点文件信息里的「体检结构」，分档告诉你坏在哪、能不能救。能救的，拆之前它已经自己救过了。</li>
+        <li><b>做完一批想留个凭据</b>：点「操作留痕」看每份文件做过什么，也能导成 CSV。</li>
+      </ul>
+      <h3>三种文件有什么不同</h3>
+      <ul>
+        <li><b>PDF</b>：按页拆最准，内容和排版都不会变。</li>
+        <li><b>PPT</b>：一页幻灯片就是一页，拆得也准。</li>
+        <li><b>Word</b>：Word 文件里其实没有「页」，页是打开时排出来的，所以按页拆只能估算。想稳一点，选「按标题拆」；或者先在 Word 里打开、保存一次再来。</li>
+      </ul>
+      <h3>这些情况会被拦下</h3>
+      <ul>
+        <li><b>有打开密码的 PDF</b>：会问你密码，输对就能拆；忘了密码就打不开，只能找发文件的人要。</li>
+        <li><b>老版 .doc / .ppt</b>：请先用 Office 另存为 .docx / .pptx。</li>
+        <li><b>扫描件</b>：扫描的 PDF 里没有文字，按关键词找页会找不到。</li>
+      </ul>
+      <p class="muted">文件多、页数多时处理会慢一些。</p>
+    </div>
+  </details>
+</main>
+
+<dialog id="pwDlg" class="pwdlg">
+  <form method="dialog">
+    <h3>这份 PDF 有打开密码</h3>
+    <p class="muted" id="pwFileName"></p>
+    <input type="password" id="pwInput" placeholder="输入打开密码" autocomplete="current-password">
+    <p class="warn" id="pwErr" hidden>密码不对，再试一次（分清大小写和全角半角）。</p>
+    <div class="dlg-btns">
+      <button value="cancel" class="ghost">跳过这份</button>
+      <button value="ok" class="primary" id="pwOk">打开</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf.worker.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/pdf-crypt.js"></script>
+<script src="js/engine-pdf.js"></script>
+<script src="js/engine-docx.js"></script>
+<script src="js/engine-pptx.js"></script>
+<script src="js/engine-validate.js"></script>
+<script src="js/ui-report.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>

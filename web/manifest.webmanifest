@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "分页拆分工具",
+  "short_name": "分页工具",
+  "description": "在本机处理 PDF、Word 和 PPT，不上传文档。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1420",
+  "theme_color": "#0f1420",
+  "icons": [
+    { "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/app.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
