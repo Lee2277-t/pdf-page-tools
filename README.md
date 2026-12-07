@@ -1112,6 +1112,6 @@ python tests/test_cli.py
 
 ## 许可证
 
-本项目以 **AGPL-3.0-only** 发布，全文见 [LICENSE](LICENSE)。原为本工具自己写的代码，版权归 Copyright (c) 2026 LeeConstantine。
+本项目以 **MIT** 发布，全文见 [LICENSE](LICENSE)。原为本工具自己写的代码，版权归 Copyright (c) 2026 LeeConstantine。
 它要求：改了代码并通过网络对别人提供服务时，要把改动后的源码一起公开；自己用、给同事用、内部部署都不受影响。
 第三方依赖仍按各自许可证分发。
