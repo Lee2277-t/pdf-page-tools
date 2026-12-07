@@ -17,6 +17,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: build single-file HTML
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
         run: python build_single.py
       - name: checksum
         shell: pwsh
