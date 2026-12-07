@@ -1,0 +1,33 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: build single-file HTML
+        run: python build_single.py
+      - name: checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash '分页工具-网页版.html' -Algorithm SHA256).Hash
+          "$hash  分页工具-网页版.html" | Out-File -Encoding utf8 '分页工具-网页版.html.sha256'
+          Get-Content '分页工具-网页版.html.sha256'
+      - name: publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            分页工具-网页版.html
+            分页工具-网页版.html.sha256
+          generate_release_notes: true
