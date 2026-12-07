@@ -1,15 +1,27 @@
 # 分页拆分工具（PDF / Word / PPT）
 
-> 发布前重构末次实测（2026-10-29）：全量回归 33/33 通过，CLI 298/298，逐项耗时合计 473,988 ms；单文件 2,825,901 字节。详见 [重构验证结果.md](重构验证结果.md)。
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Lee2277-t/pdf-page-tools)](https://github.com/Lee2277-t/pdf-page-tools/releases/latest)
+[![在线试用](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-GitHub%20Pages-2ea44f)](https://lee2277-t.github.io/pdf-page-tools/)
 
-把一个大文件按页、按章节、按页码范围或按关键词拆成很多小文件。全部在本机处理，不上传网络。
+把一个大文件按页、按章节、按页码范围或按关键词拆成很多小文件。**全部在本机处理，不上传网络。**
 
-> 接手开发先看 [维护导航.md](维护导航.md)；本文档面向直接使用工具的人。逐项实测、工程结构与逐轮重构记录这些长文已经拆到 `docs/`，见 [七、文档索引](#七文档索引)。
+**[在线试用](https://lee2277-t.github.io/pdf-page-tools/)** ｜ **[下载 Release](https://github.com/Lee2277-t/pdf-page-tools/releases/latest)** ｜ [English](README.en.md) ｜ [更新日志](CHANGELOG.md)
+
+## 30 秒上手
+
+1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**（或双击仓库里的 `分页工具-网页版.html`，单个 HTML，约 2.83 MB，离线可用）。
+2. 把 PDF / Word / PPT 拖进虚线框——文件只在你的浏览器里解析，不上传。
+3. 「拆分方式」选 **按 PDF 目录 / 书签拆**（Word 选「按标题拆」，PPT 选「按章节拆」），点 **开始拆分**，结果打包成 ZIP 下载。
+
+![拖入 PDF，按目录 / 书签拆](docs/images/ui-split-bookmark.png)
 
 适合两件事：
 
 - 上百页的 PPT 要拆开分别发给别人；
 - 审计时把一份证据汇编里的证明按页 / 按章节拆出来。
+
+> 本文档面向直接使用工具的人；接手开发先看 [维护导航.md](维护导航.md)。逐项实测、工程结构与逐轮重构记录这些长文已经拆到 `docs/`，见 [七、文档索引](#七文档索引)。
 
 ---
 
@@ -23,7 +35,9 @@
 
 ### 网页版（最省事）
 
-双击这个文件：
+不想下载，直接在线用：**<https://lee2277-t.github.io/pdf-page-tools/>**（部署在 GitHub Pages，和仓库里的单文件网页版是同一份）。
+
+也可以双击仓库里的这个文件（或从 [Releases](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载 `pdf-page-tools-web.html`）：
 
 ```
 分页工具-网页版.html
@@ -33,6 +47,8 @@
 - 不引用任何 CDN、不加载外部字体、不需要装东西、不需要启动本地服务器；
 - 手机浏览器也能打开（界面会自适应）；
 - 双击后把文件拖进页面即可。
+
+![网页版首屏：把文件拖进虚线框](docs/images/ui-home.png)
 
 ### 桌面版
 
@@ -188,6 +204,10 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - 桌面版默认写入你选的文件夹，每批产物放在一个以「原文件名_拆分_N份」命名的子文件夹里；
 - 文件名会做 Windows 非法字符清理，重名会自动加 `-2`、`-3`。
 
+按目录 / 书签拆完，5 份产物直接打包成一个 ZIP：
+
+![按目录 / 书签拆成 5 份](docs/images/ui-result.png)
+
 ---
 
 ## 四、精度说明（重要，请先读）
@@ -268,6 +288,8 @@ python tests/regress.py nupprobe nupui   # 只跑某几项
 
 > 测试夹具 `fixtures/审计证据汇编.pdf`（12.5 MB）只用于回归，不参与构建，也不随单文件产物分发。
 
+> 发布前重构末次实测（2026-10-29）：全量回归 33/33 通过，CLI 298/298，逐项耗时合计 473,988 ms；单文件 2,825,901 字节。详见 [重构验证结果.md](重构验证结果.md)。
+
 ---
 
 ## 七、文档索引
@@ -286,6 +308,8 @@ python tests/regress.py nupprobe nupui   # 只跑某几项
 | [docs/comparison.md](docs/comparison.md) | 十 | 和顶级工具的逐项对照 |
 | [维护导航.md](维护导航.md) | — | 仓库原有的接手开发导航 |
 | [重构验证结果.md](重构验证结果.md) | — | 发布前重构末次实测记录 |
+| [CHANGELOG.md](CHANGELOG.md) | — | 版本更新记录（从 v1.0.0 起） |
+| [README.en.md](README.en.md) | — | 英文简版 README |
 
 ---
 
