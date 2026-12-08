@@ -4,13 +4,13 @@
 [![Release](https://img.shields.io/github/v/release/Lee2277-t/pdf-page-tools)](https://github.com/Lee2277-t/pdf-page-tools/releases/latest)
 [![在线试用](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-GitHub%20Pages-2ea44f)](https://lee2277-t.github.io/pdf-page-tools/)
 
-把一个大文件按页、按章节、按页码范围或按关键词拆成很多小文件。**全部在本机处理，不上传网络。**
+把一个大文件按页、按章节、按页码范围或按关键词拆成很多小文件；桌面版 / 命令行还能把**扫描件做成可搜索 PDF**。**全部在本机处理，不上传网络。**
 
 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)** ｜ **[下载 Release](https://github.com/Lee2277-t/pdf-page-tools/releases/latest)** ｜ [English](README.en.md) ｜ [更新日志](CHANGELOG.md)
 
 ## 30 秒上手
 
-1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**，或从 [Release](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载单文件 HTML；仓库内运行 `python build_single.py` 生成。单个 HTML，约 2.72 MB，离线可用。
+1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**，或从 [Release](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载单文件 HTML；仓库内运行 `python build_single.py` 生成。单个 HTML，约 2.75 MB，离线可用。
 2. 把 PDF / Word / PPT 拖进虚线框——文件只在你的浏览器里解析，不上传。
 3. 「拆分方式」选 **按 PDF 目录 / 书签拆**（Word 选「按标题拆」，PPT 选「按章节拆」），点 **开始拆分**，结果打包成 ZIP 下载；结果区同时列出每份的页码范围与书签，并可下载 `manifest.json`。
 
@@ -18,6 +18,10 @@
 
 下面是同一操作的结果截图（含拆分清单表）：
 
+
+扫描件（整页都是照片的 PDF）也能处理：桌面版切到「扫描件」标签页，或命令行 `desktop\命令行版.bat searchable 扫描件.pdf --auto --out 产物\`，会本机 OCR 后另存一份能搜索、能复制的 `<原名>_可搜索.pdf`，页面像素与原件逐字节相同（见 [docs/searchable.md](docs/searchable.md)）。
+
+![桌面版「扫描件」标签页：真 OCR 后另存可搜索 PDF](docs/images/ui-searchable.png)
 ![拖入 PDF，按目录 / 书签拆](docs/images/ui-split-bookmark.png)
 
 适合两件事：
@@ -47,7 +51,7 @@
 python build_single.py   # 生成 分页工具-网页版.html（构建产物，不入库）
 ```
 
-- 单个 HTML，约 2.72 MB（2,850,972 字节），**离线可用**；
+- 单个 HTML，约 2.75 MB（2,879,841 字节），**离线可用**；
 - 不引用任何 CDN、不加载外部字体、不需要装东西、不需要启动本地服务器；
 - 手机浏览器也能打开（界面会自适应）；
 - 双击下载或生成的 `分页工具-网页版.html`，把文件拖进页面即可。
@@ -112,7 +116,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 | PPT（.pptx） | 幻灯片 / 节 | **精确** | 母版、版式、图片/视频、备注页、主题、**所属节** |
 | Word（.docx） | 段落 / 表格行 / 页 | 网页版**近似**；桌面版可**精确按页**（需装 Word） | 样式、编号、页眉页脚、图片、分节设置 |
 
-桌面版多两项网页版做不到的能力：一是「**按 Word 真实分页拆**」，调用本机 Microsoft Word 逐页分页，把每一页单独存成一个 `.docx`，不再依赖文件里缓存的分页标记（要装 Word）；二是**扫描件 OCR**，遇到没有文字层的 PDF 时用本机内置的离线 OCR 引擎（light-ocr / PP-OCRv6；未装内置引擎时回退 Windows 自带引擎）逐页识别，再按关键词拆（不联网、不装额外软件）。
+桌面版多三项网页版做不到的能力：一是「**按 Word 真实分页拆**」，调用本机 Microsoft Word 逐页分页，把每一页单独存成一个 `.docx`，不再依赖文件里缓存的分页标记（要装 Word）；二是**扫描件 OCR**，遇到没有文字层的 PDF 时用本机内置的离线 OCR 引擎（light-ocr / PP-OCRv6；未装内置引擎时回退 Windows 自带引擎）逐页识别，再按关键词拆（不联网、不装额外软件）；三是把扫描件**做成可搜索 PDF**——同一套本机 OCR 结果写成不可见文字层，产物能搜索 / 复制、页面像素不变，命令行 `searchable` 是同一条能力（见 [docs/searchable.md](docs/searchable.md)）。
 
 ### 可选的拆分方式
 
@@ -131,7 +135,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - 在这些页之前断开（`6,13,25`）
 - 按书签章节拆分（自动带前置页；**每份内部保留自己的那部分书签**）
 - **拆完里子还在**：页码标签（i、ii、A-1 这类）按新页序重算；文档里的内部链接指回本份对应页，指向本份之外的改成点不动；普通注释、弹出注释跟着页走；表单字段（含单选 / 多选组）保留并能继续填，重名字段自动加后缀。签名域只留空字段，原签名值不搬。
-- 按关键词把命中页单独拆出，其余页另成一份（**扫描件也能拆**：桌面版会用内置的离线 OCR 引擎在本机识别，见 [四、精度说明](#四精度说明重要请先读) 的「扫描件」）
+- 按关键词把命中页单独拆出，其余页另成一份（**扫描件也能拆**：桌面版会用内置的离线 OCR 引擎在本机识别，见 [四、精度说明](#四精度说明重要请先读) 的「扫描件」；纯扫描件也可以先用 `searchable` 写成可搜索 PDF，再回来按关键词拆）
 - 按目标文件大小拆分（先估体积、再真实核对，比原来快；扫描件按每页图片对象的字节数估算）
 - 手动勾选页面：每页一份，或选中的页合成一份
 
@@ -168,6 +172,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - **每份产物不超过 N MB**：拆分 / 整理 / 合并 / 拼图四个出口逐份压到上限，压不动的照样交付并写明「还是超」。
 - **合并**：多文件合并，每个文件可单独填页码范围，书签三模式（每个文件一棵树 / 全部平铺 / 不要书签）。
 - **扫描件 OCR（桌面版）**：整份没有文字层时，用内置的离线 OCR 引擎（light-ocr / PP-OCRv6；没装内置引擎时回退 Windows 自带引擎）在本机识别，用来决定在哪一页下刀。
+- **扫描件转可搜索 PDF（桌面版 / 命令行，v1.3.0）**：本机逐页 OCR 后把识别出的文字写成**不可见文字层**，另存 `<原名>_可搜索.pdf`：能搜索、能复制，页面渲染像素与原件逐字节相同；也可以 `--ocr-json` 直接导入现成的识别结果。用法、精度与边界见 [docs/searchable.md](docs/searchable.md)。
 - **结构体检**：只读地按 qpdf `--check` 那套硬性规则查外壳，分「健康 / 有警告 / 可修复 / 救不回」四档，可导出 CSV。
 - **看 / 导出 / 删除内嵌附件**：列出名字、大小、说明与出处，原样导出；也能按名字删掉再另存，桌面版与命令行都能。
 - **清除隐私信息**：清 `/Info`、XMP、附件与 XFA 副本、批注的作者与时间，正文一个字节不动。
@@ -180,6 +185,10 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - **两版对比**：逐页比文字 / 版式 / 图片数 / 批注数，页序按内容对齐，可导出 CSV，也能另勾逐页比像素。
 - **操作留痕**：按文件分组记下「什么时候 · 做了什么 · 结果如何」，可导出 CSV；只活在内存里，最多 400 条。
 - **随时停止**：拆分、整理、合并、压缩、OCR 跑长任务时右侧有「停止」按钮，停下后文件与设置都保留。
+
+### 扫描件转可搜索 PDF（桌面版 / 命令行，v1.3.0 新增）
+
+扫描件里只有图片，所以搜不到、复制不了。桌面版「扫描件」标签页（或命令行 `searchable`）会在本机逐页 OCR，把识别出的文字写成**不可见文字层**（PDF 渲染模式 3，打印也看不见）：出来的 PDF **能搜索、能复制**，而页面渲染像素与原件逐字节相同。识别质量取决于扫描清晰度，dpi 越高越准；边界与实测见 [docs/searchable.md](docs/searchable.md)。
 
 ---
 
@@ -260,7 +269,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 | PPT 拆分 | 精确到幻灯片，按所选顺序重排 `sldIdLst`，剪掉没被选中的版式 / 母版 / 媒体 | 备注页保留；主题与切换动画未逐项验证 |
 | Word（网页版） | 靠 Word 上次保存写回的 `w:lastRenderedPageBreak` 估算分页 | 近似，可能 ±1 页；要精确请用桌面版，或改用「按标题级别」 |
 | Word（桌面版） | 驱动本机 Word 真正排版一遍再逐页导出，每份恰好一页 | 需装 Microsoft Word，约 0.15 秒 / 页 |
-| 扫描件 | 桌面版用内置 light-ocr（缺失时回退 Windows 自带 OCR）决定在哪一页下刀 | 识别结果不写回 PDF，产物仍是图片页；网页版不做 OCR |
+| 扫描件 | 桌面版用内置 light-ocr（缺失时回退 Windows 自带 OCR）识别：① 决定按关键词拆哪页 ② 桌面版 / 命令行写成不可见文字层，做成可搜索 PDF（页面像素不变） | 识别结果可能有错字（dpi 越高越准）；网页版不做 OCR；详见 [docs/searchable.md](docs/searchable.md) |
 | 加密 PDF | 解密覆盖 R2–R6，产物加密支持 R3 / R4 / R6，纯 JS、离线可用 | 权限标记（禁止复制 / 打印）是合规约定，拦不住专门的绕过工具，不是 DRM |
 | 损坏 PDF | 打不开时逐对象回捞，重建交叉引用表与页树，修好照常拆 | 只救「字节还在、索引坏了」；页序可能按对象号重排，请核对 |
 | 清除隐私 | 重写 `/Info`、XMP、附件、XFA 副本与批注的作者 / 时间，正文不动 | 正文里写明的姓名 / 手机号要另用「抹字」；带数字签名的件默认拒绝 |
@@ -278,7 +287,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 
 下面是使用者最容易撞上的边界；完整的 26 条（含每一条的具体口径与反例）在 [docs/known-limits.md](docs/known-limits.md)。
 
-1. **Word 精确按页、扫描件 OCR 只在桌面版**：网页版仍是「Word 上次排版的页码」估算；OCR 只用来决定在哪一页下刀，识别结果不写回 PDF，产物仍是图片页。桌面版默认用内置 light-ocr（可选组件，`scripts/setup-light-ocr-vendor.ps1` 安装），没有时回退 Windows 自带引擎。
+1. **Word 精确按页、扫描件 OCR 与「可搜索 PDF」只在桌面版 / 命令行**：网页版仍是「Word 上次排版的页码」估算；扫描件 OCR 在桌面版用于两件事——按关键词拆页、写成不可见文字层做成可搜索 PDF（「扫描件」标签页或命令行 `searchable`）。识别结果可能有错字，能搜到不等于搜得全；详见 [docs/searchable.md](docs/searchable.md)。
 2. **跨文件插页只支持 PDF 与 PPT**：Word 的「页」不是对象，跨文件拼正文无法保证分页；PPT 混排以第一个文件为底，主题与切换动画未逐项验证。
 3. **加密只认常见形态**：证书加密（`/Adobe.PubSec`）、只加密附件的少见形态不认，会明确报错而不是给坏文件；产物上的「不许复制 / 打印」是权限标记，防的是误操作和顺手复制，不是 DRM。
 4. **「改内容」只有五件事**：重编码图片、瘦嵌入字体、按关键词 / 按块抹字、往已有字段里填值、往页面上贴水印图。**编辑正文里的字没做**。
@@ -289,7 +298,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 9. **拆出的份数越多，产物总体积越大**：会预警，也能逐份压图片 / 瘦字体；想再往下压只能减少份数或改「按大小拆」。
 10. **桌面版不是安装包**：绿色文件夹 + bat，未签名，首次运行 Windows 可能提示未知发布者。
 11. **超大文件未压测**：全部在内存里处理，实测 12 MB / 26 页 PDF、55 KB / 14 页 PPT 很轻松；上千页、几百 MB 的扫描件（尤其 OCR 逐页渲染）未验证。
-12. **命令行只覆盖「不用画布」的事**：`check / split / arrange / merge / nup / diff / attachments / pagenum / rotate / flatten / form`；按规律抹字、像素比对这类只在图形界面，扫描件当场拒绝（命令行不做 OCR）。
+12. **命令行只覆盖「不用画布」的事**：`check / split / arrange / merge / nup / diff / attachments / pagenum / rotate / flatten / form / searchable`；按规律抹字、像素比对这类只在图形界面；`searchable` 需要本机 light-ocr 运行时（或用 `--ocr-json` 导入现成识别结果），只加文字层、不拆页。
 13. **损坏修复只救「字节还在、索引坏了」**：内容被覆盖或整段丢失任何工具都救不回；尾部截断把加密字典一起切掉的件放弃修复。
 14. **结构体检只看外壳**：不校验渲染版式、字体缺字、文字是否相符，也不是 PDF/A 或无障碍合规检查；看的是磁盘上的原件，所以「已自动修复」的件仍会报出原来的毛病。
 15. **清隐私 / 抹字都只到工具扫得到的地方**：清隐私不动正文；扫描页与图片里的字抹不到（会单独点名，不混进「没找到」），自定义编码字体读不出的页会停手报数。
@@ -306,7 +315,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 
 > 测试脚本里的 PyMuPDF 是 AGPL-3.0，只在生成/校验夹具时使用，**不随网页版或桌面版分发**；发布产物本身不含 AGPL 代码。
 
-日常只用记一条命令——它把「重建单文件网页版 + 34 项测试」串起来（带 `--build` 时末行是 `合计 35/35`），十几分钟出结果，每项打印一行「通过 / 失败 + 耗时」：
+日常只用记一条命令——它把「重建单文件网页版 + 35 项测试」串起来（带 `--build` 时末行是 `合计 36/36`），十几分钟出结果，每项打印一行「通过 / 失败 + 耗时」：
 
 ```bash
 cd pdf-page-tools
@@ -315,13 +324,17 @@ python tests/regress.py --list           # 列出全部用例名与说明
 python tests/regress.py nupprobe nupui   # 只跑某几项
 python tests/test_manifest.py            # 只跑拆分清单：书签 / 页数 / 关键词 / 批量 81 条断言
 python tests/test_cli.py                 # 只跑命令行入口：298 条断言
+python tests/test_searchable_cli.py      # 只跑可搜索 PDF 命令行链路（用已知 OCR 结果，不需要 OCR 运行时）
+python tests/test_searchable_ui.py       # 只跑桌面版「扫描件」真 OCR 全流程（缺运行时自动 SKIP）
 ```
 
-退出码非 0 就是有失败项。34 项各测什么、每一项的手工命令（重建单文件、17 个引擎用例、用本机 Word / PowerPoint 真打开产物、OCR、加密、损坏修复、抹字、表单、水印、拼图、拆分清单、命令行 298 条断言……）以及独立裁判（MuPDF）怎么复核，见 [docs/testing.md](docs/testing.md)。
+退出码非 0 就是有失败项。35 项各测什么、每一项的手工命令（重建单文件、17 个引擎用例、用本机 Word / PowerPoint 真打开产物、OCR、加密、损坏修复、抹字、表单、水印、拼图、拆分清单、**扫描件转可搜索 PDF（引擎探针 + MuPDF 反查 + 桌面 UI 真 OCR 闭环）**、命令行 298 条断言……）以及独立裁判（MuPDF）怎么复核，见 [docs/testing.md](docs/testing.md)。
 
 > 测试夹具 `fixtures/审计证据汇编.pdf`（约 12.5 MB）不入库，首次跑测试前由 `python tests/make_fixtures.py` 生成（`tests/regress.py` 也会在缺失时自动生成）；它只用于回归，不参与构建，也不随单文件产物分发。
 
 > 发布前全量回归（2026-12-08）：默认 34/34、带 `--build` 35/35 通过；CLI 298/298、拆分清单 81/81；单文件 2,850,972 字节。详见 [重构验证结果.md](重构验证结果.md)。
+>
+> v1.3.0 发布前（2026-12-09）追加：可搜索 PDF 引擎探针 11 项、MuPDF 独立反查 44 项、CLI 四份夹具全链路、桌面 UI 真 OCR 闭环（`regress.py searchableui`）全过；单文件 2,879,841 字节。
 
 ---
 
@@ -334,9 +347,10 @@ python tests/test_cli.py                 # 只跑命令行入口：298 条断言
 | [docs/measurements.md](docs/measurements.md) | 五 | 实测结果：全量回归、逐项证据、产物统计（2026-10-26） |
 | [docs/design-notes.md](docs/design-notes.md) | 六 | 工程结构与设计理由（交接用）：目录、模块职责、39 条取舍 |
 | [docs/precision.md](docs/precision.md) | 四 | 精度说明全文：每个功能的做法、代价与边界 |
-| [docs/features.md](docs/features.md) | 二 | 二十三个通用功能的完整说明 |
+| [docs/features.md](docs/features.md) | 二 | 二十五条通用功能的完整说明 |
+| [docs/searchable.md](docs/searchable.md) | — | 扫描件转可搜索 PDF：桌面版 / 命令行用法、原理、精度与边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 七 | 已知限制 / 没做的部分，26 条全文 |
-| [docs/testing.md](docs/testing.md) | 八 | 自测方法全文：34 项测试与逐项手工命令 |
+| [docs/testing.md](docs/testing.md) | 八 | 自测方法全文：35 项测试与逐项手工命令 |
 | [docs/refactor-log.md](docs/refactor-log.md) | 九 | 建议的下一步与逐轮重构记录 |
 | [docs/comparison.md](docs/comparison.md) | 十 | 和顶级工具的逐项对照 |
 | [维护导航.md](维护导航.md) | — | 仓库原有的接手开发导航 |

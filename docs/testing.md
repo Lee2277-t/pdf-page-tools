@@ -9,9 +9,9 @@
 
 ```bash
 cd pdf-page-tools
-python tests/regress.py --build      # 连单文件网页版一起重建，再跑全部 34 项测试（连 `build` 一行共 35 行）
+python tests/regress.py --build      # 连单文件网页版一起重建，再跑全部 35 项测试（连 `build` 一行共 36 行）
 python tests/regress.py nupprobe nupui  # 只跑某几项（按 --list 里的用例名，空格分隔）
-python tests/regress.py --list       # 列出全部 35 行的名字与说明（`build` + 34 项测试）
+python tests/regress.py --list       # 列出全部 36 行的名字与说明（`build` + 35 项测试）
 ```
 
 退出码非 0 就是里有失败项。下面是逐项的手工命令（排查单个环节时用）：
@@ -222,3 +222,9 @@ python tests/test_cli.py
 - `tests/regress.py`：**一键回归入口**，把上面所有命令（外加 18 个界面模式）串成一条，退出码非 0 即有失败，明细写 （本机验证产物，未随仓库发布）；
 - `tests/paragraph_pages.ps1`：用 Word 打印每一段落在第几页，定位 Word 重排溢出的位置；
 - `tests/make_fixtures.py`：生成测试 PDF/DOCX/PPTX 夹具（需要 PyMuPDF、python-docx、python-pptx、本机 Office）。
+
+- `tests/make_searchable.py`：生成 `tests/searchable/` 的四类扫描件夹具（中文单栏 2 页 / 双栏 / `/Rotate 90` 旋转页 / 已有文字层混合件）与 `expected.json`、`ocr.json`，并用 fontTools 现场造一份极小测试字体 `TestCJK.ttf`（CI 与 Linux 不需要系统中文字体）；
+- `tests/probe_searchable.cjs`：可搜索 PDF 引擎探针（node 模式跑）——**11 项**（`SEARCHABLE {"ok":true,...}`）：四类夹具写文字层、显示坐标换算（四点 `{x,y}` 与 `[x,y]` 两种形态）、轮廓跳过已有文字层，外加六条负向（缺字体 / 字体无效 / 空文字行 / 干跑缺字 / 已加 OCR 的页再跳过 / 离线 pdf.js 缺预置 CMap 时跳过原文字页）；产物写 `tests/searchable/out/`；
+- `tests/check_searchable.py`：用本机 MuPDF + pypdf 独立反查那 4 份产物（**44 条判据**）——150 dpi 逐页像素与输入逐字节相同、每页中文 `get_text()` 可提取、每页 `search_for` 命中框与 OCR 显示坐标框交叠（含 `/Rotate 90` 换算）、原本有文字的页原文不变、pypdf 页数与 mediabox 不变、影像页有 Type0 + Identity-H + ToUnicode 且 rawdict 能逐字还原；
+- `tests/test_searchable_cli.py`：命令行 `searchable` 全链路（不依赖 OCR 运行时）——用已知 OCR 结果跑四份夹具、逐页像素 / 取文反查，另含三条负向（产物重名无 `--force`、`--auto` 与 `--ocr-json` 同时给、输入不存在）；
+- `tests/test_searchable_ui.py`：桌面版「扫描件」真 OCR 全流程（缺 Electron 运行时 / light-ocr / 夹具时 SKIP 且 exit 0）——界面触发生成，再用 `check_searchable.py` 反查；`tests/regress.py` 里的用例名是 `searchableui`；
