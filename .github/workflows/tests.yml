@@ -1,0 +1,184 @@
+name: tests
+
+# 仓库现有的自动化测试（tests/test_manifest.py，81 例）需要两样东西：
+#   1) desktop/runtime/electron.exe —— 用 ELECTRON_RUN_AS_NODE=1 当 node 跑 desktop/cli.cjs；
+#   2) Windows + 微软雅黑（tests/make_fixtures.py 把整份中文字体内嵌进夹具 PDF）。
+# desktop.yml 里打包走的是 ELECTRON_SKIP_BINARY_DOWNLOAD=1，那份 workflow 永远不会产出 runtime，
+# 所以测试必须自己把 Electron 二进制备好；这就是本 workflow 存在的理由。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 只读：测试不推送、不发布
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifest:
+    name: tests / windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Electron 版本只有一个来源：根 package.json 的 devDependencies.electron（pnpm-lock.yaml 里锁成 44.9.3）。
+      # 这里读出来传给后续步骤，避免 workflow 里再写死一份版本号、跟仓库漂移。
+      - name: 读取 Electron 版本（来源：package.json devDependencies.electron）
+        id: electron
+        run: |
+          $pkg = Get-Content 'package.json' -Raw | ConvertFrom-Json
+          $ver = $pkg.devDependencies.electron
+          if (-not $ver) { throw 'package.json 里没有 devDependencies.electron，无法确定 Electron 版本' }
+          Write-Host "electron version = $ver  (source: package.json devDependencies.electron)"
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      # Electron 的 postinstall 走 @electron/get，二进制落在 %LOCALAPPDATA%\electron\Cache。
+      # 按版本缓存这一层，命中时省掉约 158MB 下载（electron-v44.9.3-win32-x64.zip）。
+      - name: 缓存 Electron 二进制
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-binary-${{ runner.os }}-${{ steps.electron.outputs.version }}-x64
+
+      - name: 备好 desktop/runtime（Electron 二进制）
+        env:
+          ELECTRON_VERSION: ${{ steps.electron.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:ELECTRON_VERSION
+          $dest = Join-Path $env:GITHUB_WORKSPACE 'desktop/runtime'
+          $stage = Join-Path $env:RUNNER_TEMP 'electron-stage'
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          # 首选路线：npm install 装到独立 prefix（不碰仓库根目录的 node_modules / pnpm-lock.yaml，
+          # 也不跟 desktop.yml 的 pnpm 打包互相影响），再显式跑 electron 包里的 install.js 取二进制。
+          #
+          # 注意：仓库钉的 electron 44.9.3 的 npm 包里**没有 postinstall**（package.json 无 scripts 字段），
+          # 二进制是靠 install.js / index.js 懒下载的。所以「npm ci 让 postinstall 下二进制」这条在这里
+          # 不成立，必须显式调用 install.js（它走 @electron/get，落到 %LOCALAPPDATA%\electron\Cache，
+          # 上面那步 actions/cache 缓存的就是这个目录）。install.js 开头有 isInstalled() 短路，
+          # 将来 electron 若把 postinstall 加回来，这里也不会重复下载。
+          $src = $null
+          for ($attempt = 1; $attempt -le 2 -and -not $src; $attempt++) {
+            Write-Host "== npm install electron@$ver（第 $attempt 次）"
+            npm install --prefix $stage --no-save --no-package-lock --no-audit --no-fund "electron@$ver"
+            $pkgDir = Join-Path $stage 'node_modules/electron'
+            if (-not (Test-Path (Join-Path $pkgDir 'install.js'))) {
+              Write-Host "::warning::npm 第 $attempt 次没装出 electron 包，重试"
+              continue
+            }
+            Write-Host '== node install.js（下载 electron 二进制）'
+            node (Join-Path $pkgDir 'install.js')
+            $code = $LASTEXITCODE
+            $cand = Join-Path $pkgDir 'dist'
+            if (Test-Path (Join-Path $cand 'electron.exe')) { $src = $cand; Write-Host "install.js 完成（退出码 $code）" }
+            else { Write-Host "::warning::install.js 退出码 $code，但没产出 dist\electron.exe，重试" }
+          }
+
+          # 退路：npm / install.js 都失败（registry 抖动、下载被拦、extract-zip 原生模块被策略拦）时
+          # 直接拉 release zip 解包。注意 npm pack 拿到的只是 electron 这个 npm 包本身
+          # （index.js / install.js / checksums.json 等，不含 dist），所以它不能当退路。
+          if (-not $src) {
+            Write-Host '::warning::npm 路线失败，改用 electron release zip'
+            $name = "electron-v$ver-win32-x64.zip"
+            $cache = Join-Path $env:LOCALAPPDATA 'electron\Cache'
+            $zip = Join-Path $cache $name
+            New-Item -ItemType Directory -Force -Path $cache | Out-Null
+            if (-not (Test-Path $zip)) {
+              Invoke-WebRequest -UseBasicParsing -OutFile $zip `
+                -Uri "https://github.com/electron/electron/releases/download/v$ver/$name"
+            }
+            $ext = Join-Path $stage 'zip-dist'
+            Expand-Archive -Path $zip -DestinationPath $ext -Force
+            $src = $ext
+          }
+
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -Path (Join-Path $src '*') -Destination $dest -Recurse -Force
+          if (-not (Test-Path (Join-Path $dest 'electron.exe'))) {
+            throw "desktop/runtime/electron.exe 没生成（来源：$src）"
+          }
+          $distVer = Join-Path $dest 'version'
+          if (Test-Path $distVer) { Write-Host ("runtime version = " + (Get-Content $distVer -Raw).Trim()) }
+          $mb = [math]::Round(((Get-ChildItem $dest -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
+          Write-Host "desktop/runtime 就位：$mb MB"
+
+          # 自检：ELECTRON_RUN_AS_NODE=1 时 electron.exe 必须能当 node 用（test_manifest.py 就靠这个）。
+          # electron.exe 是 GUI 子系统程序，直接 & 调用 PowerShell 不等它；用 Start-Process -Wait 拿退出码。
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $probe = Join-Path $env:RUNNER_TEMP 'run-as-node-check.cjs'
+          Set-Content -Path $probe -Encoding utf8 -Value "console.log('run-as-node ok: node ' + process.versions.node + ' / electron ' + process.versions.electron)"
+          $p = Start-Process -FilePath (Join-Path $dest 'electron.exe') -ArgumentList @($probe) -NoNewWindow -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "electron.exe 自检失败，退出码 $($p.ExitCode)" }
+
+      - name: 安装 Python 依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pymupdf pillow python-docx python-pptx
+          python -c "import pymupdf, PIL, docx, pptx; print('deps ok:', pymupdf.__version__)"
+
+      # 12.5MB 夹具（26 页内嵌雅黑 PDF + docx + pptx）。其中「用本机 Word/PowerPoint 另存」那步
+      # 依赖 Office COM，windows-latest 没装 Office，会打一行 [office] 报错后跳过（脚本本身就是
+      # 「有 Office 就补真实分页信息，没有就算了」，退出码仍是 0）——所以这里照跑，日志里能看见。
+      - name: 生成测试夹具
+        run: python tests/make_fixtures.py
+
+      - name: 构建单文件网页
+        id: build
+        run: |
+          python build_single.py
+          $html = Get-ChildItem -File -Filter '*.html' | Select-Object -First 1
+          if (-not $html) { throw 'build_single.py 没产出根目录下的单文件 HTML' }
+          $mb = [math]::Round($html.Length / 1MB, 2)
+          Write-Host "产物：$($html.Name)  $($html.Length) bytes ($mb MB)"
+          "size_bytes=$($html.Length)" >> $env:GITHUB_OUTPUT
+          "name=$($html.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: manifest 用例（81 例）
+        run: python tests/test_manifest.py
+
+      - name: 汇总
+        if: always()
+        run: |
+          $lines = @(
+            '### tests',
+            '',
+            "| 项 | 值 |",
+            "| --- | --- |",
+            "| runner | ``${{ runner.os }}`` |",
+            "| electron | ``${{ steps.electron.outputs.version }}`` |",
+            "| 单文件 HTML | ``${{ steps.build.outputs.name }}`` (${{ steps.build.outputs.size_bytes }} bytes) |",
+            "| 结论 | ${{ job.status }} |"
+          )
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 上传构建产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-file-html
+          path: '*.html'
+          if-no-files-found: warn
