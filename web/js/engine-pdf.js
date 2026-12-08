@@ -2109,6 +2109,194 @@
     return { entries: entries, namesDict: namesDict, treeRoot: treeRoot };
   }
 
+  /* OCR 要知道原始 GID 和字宽；PDF 里直接把同一个 GID 用作两字节 CID。 */
+  function textLayerTTF(data) {
+    var ver = b32(data, 0), count = b16(data, 4), tabs = Object.create(null);
+    var bad = 'fontBytes 不是有效的 TrueType 字体，请提供带 glyf 轮廓和 Unicode cmap 的单个 TTF 文件';
+    if ((ver !== 0x00010000 && ver !== 0x74727565) || 12 + count * 16 > data.length) throw new Error(bad);
+    for (var i = 0; i < count; i++) {
+      var p = 12 + i * 16, off = b32(data, p + 8), len = b32(data, p + 12);
+      if (off < 12 + count * 16 || off > data.length || len > data.length - off) throw new Error(bad);
+      tabs[asciiSlice(data, p, p + 4)] = { off: off, len: len };
+    }
+    var need = { head: 54, maxp: 6, hhea: 36, hmtx: 4, cmap: 4, loca: 2, glyf: 0 };
+    Object.keys(need).forEach(function (tag) {
+      if (!tabs[tag] || tabs[tag].len < need[tag]) throw new Error(bad);
+    });
+    var head = tabs.head.off, hhea = tabs.hhea.off, cmap = tabs.cmap.off, end = cmap + tabs.cmap.len;
+    var em = b16(data, head + 18), glyphs = b16(data, tabs.maxp.off + 4), metrics = b16(data, hhea + 34);
+    var locaFormat = b16(data, head + 50), locaSize = locaFormat === 0 ? 2 : 4;
+    if (b32(data, head + 12) !== 0x5f0f3cf5 || em < 16 || em > 16384 || !metrics || metrics > glyphs || locaFormat > 1 ||
+        tabs.hmtx.len < metrics * 4 + (glyphs - metrics) * 2 || tabs.loca.len < (glyphs + 1) * locaSize ||
+        cmap + 4 + b16(data, cmap + 2) * 8 > end) throw new Error(bad);
+    var maps = [];
+    for (var r = cmap + 4; r < cmap + 4 + b16(data, cmap + 2) * 8; r += 8) {
+      var platform = b16(data, r), encoding = b16(data, r + 2), at = cmap + b32(data, r + 4);
+      if (!(platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10))) || at + 4 > end) continue;
+      var format = b16(data, at);
+      if (format === 4 && at + 16 <= end) {
+        var n = b16(data, at + 6) / 2, limit = at + b16(data, at + 2);
+        if (Number.isInteger(n) && n > 0 && at + 16 + n * 8 <= limit && limit <= end) {
+          maps.push({ format: 4, at: at + 14, n: n, limit: limit });
+        }
+      } else if (format === 12 && at + 16 <= end) {
+        var groups = b32(data, at + 12), limit12 = at + b32(data, at + 4);
+        if (groups && at + 16 + groups * 12 <= limit12 && limit12 <= end) {
+          maps.push({ format: 12, at: at + 16, n: groups });
+        }
+      }
+    }
+    if (!maps.length) throw new Error(bad);
+    maps.sort(function (a, b) { return b.format - a.format; });
+    function gid(cp) {
+      for (var m = 0; m < maps.length; m++) {
+        var t = maps[m], lo = 0, hi = t.n - 1, g = 0;
+        if (t.format === 4 && cp > 0xffff) continue;
+        while (lo <= hi) {
+          var j = (lo + hi) >>> 1, pos = t.at + (t.format === 12 ? j * 12 : j * 2);
+          var start = t.format === 12 ? b32(data, pos) : b16(data, pos + t.n * 2 + 2);
+          var stop = t.format === 12 ? b32(data, pos + 4) : b16(data, pos);
+          if (cp < start) hi = j - 1;
+          else if (cp > stop) lo = j + 1;
+          else {
+            if (t.format === 12) g = b32(data, pos + 8) + cp - start;
+            else {
+              var delta = b16(data, pos + t.n * 4 + 2), slot = pos + t.n * 6 + 2;
+              var offset = b16(data, slot), address = slot + offset + (cp - start) * 2;
+              if (!offset) g = (cp + delta) & 0xffff;
+              else if (address + 2 <= t.limit && (g = b16(data, address))) g = (g + delta) & 0xffff;
+            }
+            break;
+          }
+        }
+        if (g > 0 && g < glyphs) return g;
+      }
+      return 0;
+    }
+    function signedMetric(p) {
+      var v = b16(data, p);
+      return Math.round((v < 32768 ? v : v - 65536) * 1000 / em);
+    }
+    // 报告可用调用方的名称；PDF 字体名取字体自身的 PostScript 名称。
+    var name = 'TrueType', names = tabs.name;
+    if (names && names.len >= 6) {
+      var startNames = names.off + b16(data, names.off + 4), endNames = names.off + names.len;
+      var records = b16(data, names.off + 2);
+      for (var k = 0; k < records && names.off + 6 + (k + 1) * 12 <= endNames; k++) {
+        var rec = names.off + 6 + k * 12;
+        if (b16(data, rec + 6) !== 6) continue;
+        var a = startNames + b16(data, rec + 10), b = a + b16(data, rec + 8);
+        if (b > endNames) continue;
+        var ps = b16(data, rec) === 1 ? asciiSlice(data, a, b) : u16be(data.subarray(a, b));
+        if (/^[!-~]+$/.test(ps)) { name = ps; break; }
+      }
+    }
+    return {
+      name: name, glyphs: glyphs, gid: gid,
+      width: function (g) { return Math.round(b16(data, tabs.hmtx.off + Math.min(g, metrics - 1) * 4) * 1000 / em); },
+      bbox: [signedMetric(head + 36), signedMetric(head + 38), signedMetric(head + 40), signedMetric(head + 42)],
+      ascent: signedMetric(hhea + 4), descent: signedMetric(hhea + 6)
+    };
+  }
+
+  function textLayerHex(n) { return ('000' + n.toString(16).toUpperCase()).slice(-4); }
+  function textLayerUTF16(text) {
+    var hex = '';
+    for (var i = 0; i < text.length; i++) hex += textLayerHex(text.charCodeAt(i));
+    return hex;
+  }
+
+  function embedTextLayerFont(L, ctx, font, data, unicode) {
+    var name = L.PDFName.of('PTText+' + font.name);
+    var cmap = [
+      '/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap',
+      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+      '/CMapName /PTTextUnicode def', '/CMapType 2 def',
+      '1 begincodespacerange', '<0000> <FFFF>', 'endcodespacerange'
+    ];
+    var gids = Object.keys(unicode).map(Number).sort(function (a, b) { return a - b; });
+    var widths = [], run, prior = -2;
+    for (var i = 0; i < gids.length; i++) {
+      var gid = gids[i];
+      if (gid !== prior + 1) { run = []; widths.push(gid, run); }
+      run.push(font.width(gid));
+      prior = gid;
+      // 每块最多 100 个映射，补充平面字符写成一对 UTF-16 代理项。
+      if (i % 100 === 0) cmap.push(Math.min(100, gids.length - i) + ' beginbfchar');
+      cmap.push('<' + textLayerHex(gid) + '> <' + textLayerUTF16(unicode[gid]) + '>');
+      if (i % 100 === 99 || i + 1 === gids.length) cmap.push('endbfchar');
+    }
+    cmap.push('endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end');
+    var file = ctx.register(ctx.flateStream(data, { Length1: data.length }));
+    var descriptor = ctx.register(ctx.obj({
+      Type: 'FontDescriptor', FontName: name, Flags: 4, FontBBox: font.bbox,
+      ItalicAngle: 0, Ascent: font.ascent, Descent: font.descent, StemV: 80, FontFile2: file
+    }));
+    var cid = ctx.register(ctx.obj({
+      Type: 'Font', Subtype: 'CIDFontType2', BaseFont: name,
+      CIDSystemInfo: { Registry: L.PDFString.of('Adobe'), Ordering: L.PDFString.of('Identity'), Supplement: 0 },
+      FontDescriptor: descriptor, DW: 1000, W: widths, CIDToGIDMap: 'Identity'
+    }));
+    return ctx.register(ctx.obj({
+      Type: 'Font', Subtype: 'Type0', BaseFont: name, Encoding: 'Identity-H',
+      DescendantFonts: [cid], ToUnicode: ctx.register(ctx.stream(cmap.join('\n') + '\n'))
+    }));
+  }
+
+  function textLayerContents(L, ctx, node) {
+    var ref = node.get(L.PDFName.of('Contents')), contents = ctx.lookup(ref), list = [];
+    if (contents instanceof L.PDFArray) {
+      for (var i = 0; i < contents.size(); i++) list.push(contents.get(i));
+    } else if (contents instanceof L.PDFStream) list.push(ref);
+    return list;
+  }
+
+  /* 读原页末尾的 CTM，才能在只允许追加流时处理未在 q/Q 内的 cm。
+     纯 pdf-lib 环境也在这里查找文字操作，Form 内的坐标系独立，只检查它有没有字。 */
+  function inspectTextLayerPage(L, ctx, streams, resources, detectText) {
+    var state = { ctm: [1, 0, 0, 1, 0, 0], text: false }, forms = new Set();
+    function walk(refs, res, top) {
+      var stack = [], operands = [];
+      for (var i = 0; i < refs.length; i++) {
+        var stream = ctx.lookup(refs[i]);
+        if (!(stream instanceof L.PDFRawStream)) throw new Error('内容流无法读取');
+        var data = L.decodePDFRawStream(stream).decode(), lex = lexContent(data);
+        if (lex.bad) throw new Error(lex.bad);
+        for (var j = 0; j < lex.toks.length; j++) {
+          var token = lex.toks[j];
+          if (token.t !== 'op' || /^(true|false|null)$/.test(token.v)) { operands.push(token); continue; }
+          if (top && token.v === 'q') stack.push(state.ctm);
+          else if (top && token.v === 'Q' && stack.length) state.ctm = stack.pop();
+          else if (top && token.v === 'cm' && operands.length === 6) {
+            var matrix = operands.map(function (t) { return Number(asciiSlice(data, t.a, t.b)); });
+            if (matrix.every(isNum)) state.ctm = matMul(state.ctm, matrix);
+          } else if (detectText && !state.text && /^(Tj|TJ|'|")$/.test(token.v)) {
+            state.text = operands.some(function (t) {
+              if (t.t !== 'str') return false;
+              var raw = operandBytes(data, t.a, t.b);
+              return raw && raw.some(function (b) { return b !== 0 && !WS_B[b]; });
+            });
+          } else if (detectText && !state.text && token.v === 'Do' && operands.length && res) {
+            var arg = operands[operands.length - 1];
+            var xobjects = res.lookupMaybe(L.PDFName.of('XObject'), L.PDFDict);
+            var formRef = arg.t === 'name' && xobjects && xobjects.get(L.PDFName.of(arg.v));
+            var form = formRef && ctx.lookup(formRef);
+            if (form instanceof L.PDFRawStream && String(form.dict.get(L.PDFName.of('Subtype'))) === '/Form' && !forms.has(form)) {
+              forms.add(form);
+              walk([formRef], form.dict.lookupMaybe(L.PDFName.of('Resources'), L.PDFDict) || res, false);
+            }
+          }
+          operands = [];
+          if (!top && state.text) return;
+        }
+        // 流边界不会重置图形状态；操作数的字节范围只在当前流有效。
+        operands = [];
+      }
+    }
+    walk(streams, resources, true);
+    return state;
+  }
+
   PT.pdf = {
     async load(bytes, opts) {
       var L = lib();
@@ -6506,6 +6694,154 @@
         xfaDropped: res.xfaDropped || 0, needBefore: res.needBefore, needAfter: res.needAfter,
         verify: verify, inputBytes: input.length, outputBytes: outBytes ? outBytes.length : 0
       };
+    },
+
+    /* ---------- 扫描件 OCR：把显示坐标的文字框追加为不可见、可提取的文字 ---------- */
+    async addTextLayer(bytes, opts) {
+      opts = opts || {};
+      if (!opts.fontBytes || !opts.fontBytes.length) throw new Error('缺少 fontBytes，请传入 TrueType 字体文件的完整字节');
+      if (!(opts.fontBytes instanceof Uint8Array)) throw new Error('fontBytes 必须是 TrueType 字体文件的 Uint8Array');
+      if (!Array.isArray(opts.pages)) throw new Error('请通过 pages 传入 OCR 页码和文字行');
+      var data = opts.fontBytes, font = textLayerTTF(data), input = bytesToU8(bytes);
+      var doc = await this.load(input, opts), L = lib(), ctx = doc.context, nodes = doc.getPages();
+      // pdf-lib 的 ignoreEncryption 只是「能读」，保存前必须自己拦下带口令的件，免得产出半个坏文件。
+      if (ctx.trailerInfo && ctx.trailerInfo.Encrypt && ctx.lookup(ctx.trailerInfo.Encrypt)) {
+        throw new Error('这份 PDF 还带着口令，先解锁再加文字层');
+      }
+      var rep = {
+        bytes: null, pages: 0, lines: 0, chars: 0,
+        font: { name: opts.fontName || font.name, bytes: 0, glyphs: 0, subset: false },
+        missingChars: [], skipped: [], pagesDrawn: [], inputBytes: input.length, outputBytes: 0, check: {}
+      };
+      var used = new Uint8Array(font.glyphs), unicode = Object.create(null), missing = new Set(), plans = [];
+      var minHeight = isNum(opts.minHeight) && opts.minHeight >= 0 ? opts.minHeight : 1;
+      var skipText = opts.skipPagesWithText !== false, textDoc = null, requested = new Map();
+      used[0] = 1;
+      opts.pages.forEach(function (item) {
+        var page = item && item.page;
+        if (!Number.isInteger(page) || page < 1 || page > nodes.length) {
+          rep.skipped.push({ page: page, why: '页码超出范围，请使用从 1 开始的原 PDF 页码' });
+          return;
+        }
+        var entries = requested.get(page);
+        if (!entries) { entries = []; requested.set(page, entries); }
+        if (Array.isArray(item.lines)) item.lines.forEach(function (line) { entries.push(line); });
+      });
+      if (skipText && requested.size && pdfjsLib) {
+        // pdf.js 可能转移缓冲区；引擎还要用原输入生成产物。
+        try { textDoc = await PDFJS.open(new Uint8Array(input), { verbosity: 0 }); } catch (e) { /* 回到内容流判断 */ }
+      }
+      try {
+        for (var entry of requested) {
+          PT.checkCancel();
+          var pageNo = entry[0], lines = entry[1], page = nodes[pageNo - 1], why = '';
+          if (!lines.length) { rep.skipped.push({ page: pageNo, why: '没有 OCR 文字行' }); continue; }
+          var res = resourcesOf(L, ctx, page.node), contents = textLayerContents(L, ctx, page.node), nativeText = false;
+          if (textDoc) {
+            try { nativeText = !!(await PDFJS.pageText(textDoc, pageNo)).trim(); } catch (e) { /* 回到内容流判断 */ }
+          }
+          var state;
+          if (nativeText) why = '该页已有可提取文字';
+          else {
+            // 缺少预置 CMap 时，pdf.js 有时返回空白而不报错；仍须检查原流，避免重复加字。
+            try { state = inspectTextLayerPage(L, ctx, contents, res, skipText); }
+            catch (e) { why = '无法读取原页内容流，请先修复 PDF 再加文字层'; }
+            if (state && state.text) why = '该页已有可提取文字';
+          }
+          if (why) { rep.skipped.push({ page: pageNo, why: why }); continue; }
+
+          var m = state.ctm, det = m[0] * m[3] - m[1] * m[2];
+          if (!isNum(det) || det === 0) {
+            rep.skipped.push({ page: pageNo, why: '原页变换矩阵不可逆，无法定位 OCR 文字' });
+            continue;
+          }
+          var inv = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det,
+            (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+          var rot = (((page.getRotation().angle || 0) % 360) + 360) % 360;
+          if (rot % 90 !== 0) rot = 0;
+          var box = visibleWH(page), basis = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]][rot / 90];
+          var drawn = [], count = 0;
+          for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (!line || typeof line.text !== 'string' || !line.text.trim() || !isNum(line.x) || !isNum(line.y) ||
+                !isNum(line.w) || line.w <= 0 || !isNum(line.h) || line.h < minHeight || round4(line.h) <= 0) continue;
+            // 留约 15% 的框高给基线下方；其余高度用于汉字主体。
+            var point = dispRectToUser(box, rot, line.x, line.y + 0.15 * line.h, 0, 0);
+            var tm = matMul(inv, basis.concat([point.x, point.y]));
+            if (!tm.every(isNum)) continue;
+            var show = [], hex = '', chars = 0, width = 0;
+            for (var ch of line.text) {
+              var gid = font.gid(ch.codePointAt(0));
+              if (!gid) {
+                if (missing.size < 50) missing.add(ch);
+                continue;
+              }
+              if (!used[gid]) { used[gid] = 1; unicode[gid] = ch; }
+              var code = textLayerHex(gid);
+              if (unicode[gid] === ch) hex += code;
+              else {
+                // 只给共用 GID 的那个字符加 ActualText，避免阅读器重读整行其余字符。
+                if (hex) { show.push('<' + hex + '> Tj'); hex = ''; }
+                show.push('/Span << /ActualText <FEFF' + textLayerUTF16(ch) + '> >> BDC\n<' + code + '> Tj\nEMC');
+              }
+              chars++;
+              width += font.width(gid);
+            }
+            if (!chars) continue;
+            if (hex) show.push('<' + hex + '> Tj');
+            var scale = width > 0 ? 100000 * line.w / (width * line.h) : 100;
+            // 极窄的 OCR 框不把字压成零宽，仍保留整行可提取文字。
+            if (!isNum(scale) || round4(scale) <= 0) scale = 100;
+            drawn.push({ size: line.h, tm: tm, scale: scale, show: show.join('\n') });
+            count += chars;
+          }
+          if (!drawn.length) { rep.skipped.push({ page: pageNo, why: '没有可写的 OCR 文字（请检查文字框和字体覆盖）' }); continue; }
+          plans.push({ page: page, resources: res, contents: contents, lines: drawn });
+          rep.pagesDrawn.push({ page: pageNo, lines: drawn.length, chars: count });
+          rep.lines += drawn.length;
+          rep.chars += count;
+        }
+      } finally {
+        if (textDoc) await textDoc.destroy();
+      }
+      rep.pages = plans.length;
+      rep.missingChars = Array.from(missing);
+      if (!plans.length) {
+        if (!opts.dryRun) { rep.bytes = input; rep.outputBytes = input.length; }
+        return rep;
+      }
+
+      var subset = subsetTTF(data, used);
+      var embedded = subset ? subset.data : data;
+      rep.font.bytes = embedded.length;
+      rep.font.glyphs = subset ? subset.kept : font.glyphs;
+      rep.font.subset = !!subset;
+      if (!subset) rep.check.fontFallback = '子集未能缩小字体或子集器无法处理该结构，已使用完整 TTF';
+      if (opts.dryRun) return rep;
+
+      var fontRef = embedTextLayerFont(L, ctx, font, embedded, unicode);
+      var fontKey = L.PDFName.of('Font'), resourcesKey = L.PDFName.of('Resources'), contentsKey = L.PDFName.of('Contents');
+      function number(v) { return String(L.PDFNumber.of(round4(v))); }
+      plans.forEach(function (plan) {
+        // 按页复制资源表与内容数组，避免改到其他页共享的对象。
+        var resources = plan.resources ? plan.resources.clone(ctx) : ctx.obj({});
+        var oldFonts = resources.lookupMaybe(fontKey, L.PDFDict);
+        var fonts = oldFonts ? oldFonts.clone(ctx) : ctx.obj({});
+        var key = L.PDFName.of('PTtx'), suffix = 0;
+        while (fonts.has(key)) key = L.PDFName.of('PTtx' + (++suffix));
+        fonts.set(key, fontRef);
+        resources.set(fontKey, fonts);
+        var ops = plan.lines.map(function (row) {
+          return ['q', 'BT', '3 Tr', key + ' ' + number(row.size) + ' Tf', '0 Tc', '0 Tw',
+            number(row.scale) + ' Tz', row.tm.map(number).join(' ') + ' Tm', row.show, 'ET', 'Q'].join('\n');
+        });
+        plan.contents.push(ctx.register(ctx.stream(ops.join('\n') + '\n')));
+        plan.page.node.set(resourcesKey, resources);
+        plan.page.node.set(contentsKey, ctx.obj(plan.contents));
+      });
+      rep.bytes = await doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+      rep.outputBytes = rep.bytes.length;
+      return rep;
     },
 
     /* ---------- 加页码：往每页追加一条内容流，页码是真文字（可选中、可搜索），原内容流一个字节不动 ---------- */
