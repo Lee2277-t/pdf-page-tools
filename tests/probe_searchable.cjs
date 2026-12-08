@@ -30,6 +30,44 @@ async function job(name, run) {
 
 async function main() {
   var ocr = json('ocr.json'), expected = json('expected.json').fixtures;
+  await job('OCR 显示坐标换算', function () {
+    var originals = [
+      ocr.pages.find(function (p) { return p.fixture === '旋转页.pdf'; }),
+      ocr.pages.find(function (p) { return p.fixture === '扫描单栏.pdf' && p.page === 2; })
+    ];
+    var scale = 200 / 72;
+    var raw = originals.map(function (p, i) {
+      var height = Math.ceil(p.height * scale);
+      var lines = p.lines.map(function (line) {
+        var left = line.x * scale, right = (line.x + line.w) * scale;
+        var top = height - (line.y + line.h) * scale, bottom = height - line.y * scale;
+        var box = [[right, top], [right, bottom], [left, bottom], [left, top]];
+        if (i === 0) box = box.map(function (point) { return { x: point[0], y: point[1] }; });
+        return { text: line.text, confidence: line.confidence, box: box };
+      });
+      lines.push({ text: '  ' });
+      return { index: p.page - 1, width: Math.ceil(p.width * scale), height: height, scale: scale, lines: lines };
+    });
+    var converted = PT.pdf.ocrToDisplayPages(raw);
+    converted.forEach(function (p, i) {
+      var want = originals[i];
+      assert.equal(p.page, want.page);
+      assert.deepEqual(p.lines.map(function (line) { return line.text; }), want.lines.map(function (line) { return line.text; }));
+      p.lines.forEach(function (line) {
+        var expected = want.lines.find(function (l) { return l.text === line.text; });
+        assert.equal(line.confidence, expected.confidence);
+        ['x', 'y', 'w', 'h'].forEach(function (key) {
+          assert.ok(Math.abs(line[key] - expected[key]) <= 0.01, line.text + ' ' + key);
+        });
+      });
+    });
+    [undefined, 0, -1, Infinity, '2'].forEach(function (badScale) {
+      assert.throws(function () {
+        PT.pdf.ocrToDisplayPages([Object.assign({}, raw[0], { scale: badScale })]);
+      }, /OCR.*scale.*无效/);
+    });
+    return { pages: converted.length, lines: converted.reduce(function (n, p) { return n + p.lines.length; }, 0) };
+  });
   var fontBytes = fs.readFileSync(path.join(dir, 'fonts', 'TestCJK.ttf'));
   var names = Object.keys(expected);
   fs.mkdirSync(out, { recursive: true });

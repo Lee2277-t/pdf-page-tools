@@ -9,6 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('node:os');
+const { findCjkFont, readTtfFont } = require('./fonts.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -209,14 +211,12 @@ async function jobSplit(bytes, file, o) {
       }
       outline = { level: lv, count: ol.count, used: uniq.length, skippedSamePage: skipped };
     } else if (o.keyword != null) {
-      /* 和界面同一套口径：文字两边都去掉空白再比；命中页各自成一份，其余页合成一份。
-         命令行没有 OCR：整份都取不到字就当场拒绝，并指路桌面版，不硬拆一份空结果。 */
+      /* 和界面同一套口径：文字两边都去掉空白再比；命中页各自成一份，其余页合成一份。 */
       const kws = o.keywords;
       const texts = await pdfPageTexts(src.bytes);
       const hasText = texts.some(function (t) { return (t || '').replace(/\s+/g, '').length >= 5; });
       if (!hasText) {
-        throw new Error('这份 PDF 没有文字层（像是扫描件），命令行读不到字，也不做 OCR；' +
-          '请用桌面版的「按关键词拆」，它能调用 Windows 自带的 OCR。');
+        throw new Error('这份 PDF 没有文字层（像是扫描件），请先用 searchable 加文字层，或用桌面版的「按关键词拆」。');
       }
       const hit = {};
       texts.forEach(function (t, idx) {
@@ -688,6 +688,118 @@ async function runPagenum(files, o) {
     }
     entry.ms = Date.now() - t;
     recordEntry(entry, o);
+  }
+}
+
+function readOcrPages(file) {
+  try {
+    const json = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    const pages = Array.isArray(json) ? json : json?.pages;
+    if (!Array.isArray(pages)) throw new Error('需要页数组或含 pages 数组的对象');
+    return pages;
+  } catch (e) {
+    usageError('读不了 --ocr-json，请检查路径和 JSON 格式：' + file + '（' + errMsg(e) + '）');
+  }
+}
+
+function searchableJsonPages(entries, name, ranges) {
+  const selected = ranges && new Set(PT.rangesToPages(ranges));
+  const pages = [];
+  for (const item of entries) {
+    if (item?.fixture !== undefined && item.fixture !== name) continue;
+    const page = item?.index != null ? item.index + 1 : item?.page;
+    if (!Number.isInteger(page) || page < 1 || !Array.isArray(item.lines)) {
+      throw new Error('--ocr-json 的每页需要有效的 index 或 page，以及 lines 数组');
+    }
+    if (selected && !selected.has(page)) continue;
+    if (item.index != null || item.scale != null || item.lines.some((line) => line?.box != null)) {
+      pages.push(PT.pdf.ocrToDisplayPages([{ ...item, index: page - 1 }])[0]);
+    } else {
+      pages.push(item);
+    }
+  }
+  return pages;
+}
+
+async function searchableAutoPages(lightOcr, src, name, o, ranges) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-cli-ocr-'));
+  try {
+    const file = path.join(work, 'scan.pdf');
+    fs.writeFileSync(file, src.bytes);
+    const pages = [];
+    const count = ranges ? ranges.reduce((n, [start, end]) => n + end - start + 1, 0) : src.total;
+    let done = 0;
+    for (const range of ranges || [null]) {
+      const pageRange = range ? { start: range[0], end: range[1] } : undefined;
+      const result = await lightOcr.recognizePdf(file, { dpi: o.dpi, pageRange }, () => {
+        done++;
+        if (!o.quiet && !o.json) console.log(name + ' · 识别 ' + done + '/' + count + ' 页…');
+      });
+      pages.push(...PT.pdf.ocrToDisplayPages(result.pages));
+    }
+    return pages;
+  } finally {
+    await fs.promises.rm(work, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+async function cmdSearchable(files, o, font) {
+  const json = o.auto ? null : readOcrPages(o.ocrJson);
+  const lightOcr = o.auto ? require('./light-ocr-bridge.cjs') : null;
+  if (lightOcr) {
+    const packaged = path.join(process.resourcesPath || path.dirname(ROOT), 'light-ocr');
+    lightOcr.init({ vendorDir: o.vendor || (fs.existsSync(packaged) ? packaged : undefined) });
+  }
+  const totals = report.searchable = { pages: 0, lines: 0, chars: 0, skipped: 0 };
+  try {
+    for (const item of files) {
+      const entry = { file: item.file, ok: true, ms: 0 };
+      const name = path.basename(item.file);
+      const t = Date.now();
+      try {
+        if (item.error) throw new Error(item.error);
+        if (!/\.pdf$/i.test(name)) throw new Error('只支持 PDF 文件');
+        const src = await openPdf(new Uint8Array(fs.readFileSync(item.file)), o.password);
+        const ranges = o.pages == null ? null : PT.parseRanges(o.pages, src.total);
+        if (ranges && !ranges.length) throw new Error('--pages 没有选中任何页，请检查这份 PDF 的页码范围');
+        if (!font) font = findCjkFont();
+        if (!font.path) throw new Error(font.why);
+        const pages = lightOcr ? await searchableAutoPages(lightOcr, src, name, o, ranges) : searchableJsonPages(json, name, ranges);
+        if (!pages.length) throw new Error('所选页没有 OCR 结果，请检查文件名、fixture 和 --pages');
+        ensurePdfjs();
+        const r = await PT.pdf.addTextLayer(src.bytes, {
+          pages, fontBytes: font.bytes, fontName: font.name, skipPagesWithText: true, dryRun: !!o.dryRun
+        });
+
+        const output = { file: item.file, name: stemOf(name) + '-可搜索.pdf', bytes: r.outputBytes, pages: src.total };
+        if (!o.dryRun) await verifyPages(r.bytes, src.total);
+        const [target] = planOutputs(o.out, [output], o.force);
+        if (o.dryRun) report.planned.push(output);
+        else {
+          try { fs.writeFileSync(target, r.bytes, { flag: o.force ? 'w' : 'wx' }); }
+          catch (e) {
+            if (e.code === 'EEXIST') throw new Error('产物已存在：' + target + '（加 --force 覆盖）');
+            throw e;
+          }
+          report.outputs.push(output);
+        }
+        entry.pages = src.total;
+        entry.note = noteText(src.note);
+        entry.searchable = { pages: r.pages, lines: r.lines, chars: r.chars, skipped: r.skipped.length };
+        entry.skippedPages = r.skipped;
+        entry.missingChars = r.missingChars;
+        for (const key of Object.keys(totals)) totals[key] += entry.searchable[key];
+        line(true, name + ' · ' + (o.dryRun ? '干跑：预计写入 ' : '写入 ') + r.pages + ' 页 / ' + r.lines +
+          ' 行 / ' + r.chars + ' 字，跳过 ' + r.skipped.length + ' 页 → ' + output.name);
+      } catch (e) {
+        entry.ok = false;
+        entry.error = errMsg(e);
+      }
+      entry.ms = Date.now() - t;
+      recordEntry(entry, o);
+    }
+  } finally {
+    if (lightOcr) lightOcr.dispose();
   }
 }
 
@@ -1187,6 +1299,11 @@ async function run() {
     }
   }
   if (!o.inputs.length) usageError(cmd + ' 后面要跟至少一个文件或目录');
+  let searchableFont;
+  if (cmd === 'searchable' && o.font != null) {
+    try { searchableFont = readTtfFont(path.resolve(o.font)); }
+    catch (e) { usageError('--font：' + errMsg(e)); }
+  }
   if (cmd === 'diff' && o.inputs.length !== 2) {
     usageError('diff 要正好两个文件：先旧后新（现在给了 ' + o.inputs.length + ' 个）');
   }
@@ -1232,6 +1349,7 @@ async function run() {
     else await runAttachments(files, o);
   }
   else if (cmd === 'pagenum') await runPagenum(files, o);
+  else if (cmd === 'searchable') await cmdSearchable(files, o, searchableFont);
   else if (cmd === 'rotate') await runRotate(files, o);
   else if (cmd === 'flatten') await runFlatten(files, o);
   else if (cmd === 'form') await runForm(files, o);
@@ -1255,6 +1373,7 @@ async function run() {
       failed: report.failed, ms: report.ms
     };
     if (cmd === 'diff') tail.same = report.same;
+    if (cmd === 'searchable') Object.assign(tail, report.searchable);
     console.log('CLI ' + JSON.stringify(tail));
   }
   if (cmd === 'diff' && o.strict && report.same === false) return 1;

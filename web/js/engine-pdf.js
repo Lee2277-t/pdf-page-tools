@@ -6697,6 +6697,33 @@
     },
 
     /* ---------- 扫描件 OCR：把显示坐标的文字框追加为不可见、可提取的文字 ---------- */
+    ocrToDisplayPages(ocrPages) {
+      // width/height 是显示方向的像素尺寸，OCR 以左上角为原点，文字层以左下角为原点。
+      return ocrPages.map(function (p) {
+        var page = p.index + 1, scale = p.scale;
+        if (!Number.isFinite(scale) || scale <= 0) throw new Error('第 ' + page + ' 页的 OCR 缩放比例 scale 缺失或无效，请重新识别');
+        if (!Number.isFinite(p.height) || p.height <= 0) throw new Error('第 ' + page + ' 页的 OCR 高度无效，请重新识别');
+        var lines = p.lines.filter(function (line) {
+          return line && typeof line.text === 'string' && line.text.trim();
+        }).map(function (line) {
+          var xs = [], ys = [], invalid = '第 ' + page + ' 页有无效的 OCR 四点框，请重新识别或检查 OCR JSON';
+          if (!Array.isArray(line.box) || line.box.length !== 4) throw new Error(invalid);
+          line.box.forEach(function (point) {
+            // light-ocr 0.5.9 用 {x, y}，同时接受 OCR JSON 中的 [x, y]。
+            var x = Array.isArray(point) ? point[0] : point && point.x;
+            var y = Array.isArray(point) ? point[1] : point && point.y;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(invalid);
+            xs.push(x); ys.push(y);
+          });
+          var left = Math.min.apply(null, xs), right = Math.max.apply(null, xs);
+          var top = Math.min.apply(null, ys), bottom = Math.max.apply(null, ys);
+          return { text: line.text, x: left / scale, y: (p.height - bottom) / scale,
+            w: (right - left) / scale, h: (bottom - top) / scale, confidence: line.confidence };
+        });
+        return { page: page, lines: lines };
+      });
+    },
+
     async addTextLayer(bytes, opts) {
       opts = opts || {};
       if (!opts.fontBytes || !opts.fontBytes.length) throw new Error('缺少 fontBytes，请传入 TrueType 字体文件的完整字节');

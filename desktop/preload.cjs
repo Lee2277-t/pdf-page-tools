@@ -14,5 +14,12 @@ const native = {
 if (process.platform === 'win32') {
   native.wordSplit = (opts) => ipcRenderer.invoke('word-exact-split', opts);
   native.ocrImage = (dataUrl) => ipcRenderer.invoke('ocr-image', dataUrl);
+  native.ocrPdf = (payload) => ipcRenderer.invoke('ocr-pdf', payload);
+  native.cjkFont = () => ipcRenderer.invoke('cjk-font');
+  native.onOcrPdfProgress = (cb) => {
+    const listener = (_event, progress) => cb(progress);
+    ipcRenderer.on('ocr-pdf-progress', listener);
+    return () => ipcRenderer.removeListener('ocr-pdf-progress', listener);
+  };
 }
 contextBridge.exposeInMainWorld('PTNative', native);

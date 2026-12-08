@@ -5,6 +5,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const lightOcr = require('./light-ocr-bridge.cjs');
+const { findCjkFont } = require('./fonts.cjs');
 
 // 可选的本机 OCR 引擎（light-ocr / PP-OCRv6）。没有 vendor 运行时就用 ocr.ps1 兜底。
 lightOcr.init({ app });
@@ -223,6 +224,29 @@ app.whenReady().then(async () => {
 
   /* ---------- 扫描件 OCR（Windows 自带引擎，离线） ---------- */
 
+  let cjkFont;
+  ipcMain.handle('cjk-font', () => {
+    if (!cjkFont) cjkFont = findCjkFont();
+    return cjkFont;
+  });
+
+  ipcMain.handle('ocr-pdf', async (e, payload) => {
+    if (process.platform !== 'win32') throw new Error('桌面版 PDF OCR 仅支持 Windows');
+    if (!lightOcr.available()) throw new Error('缺少 light-ocr 运行时，请重新安装含 OCR 的桌面版或运行 scripts/setup-light-ocr-vendor.ps1');
+    if (!(payload?.data instanceof Uint8Array) || !payload.data.length) throw new Error('请传入非空的 PDF 文件字节');
+    const { data, dpi, pageRange } = payload;
+    const work = await fs.mkdtemp(path.join(os.tmpdir(), 'pt-ocr-pdf-'));
+    try {
+      const file = path.join(work, 'scan.pdf');
+      await fs.writeFile(file, data);
+      return await lightOcr.recognizePdf(file, { dpi, pageRange }, (progress) => {
+        if (!e.sender.isDestroyed()) e.sender.send('ocr-pdf-progress', progress);
+      });
+    } finally {
+      await fs.rm(work, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
   ipcMain.handle('ocr-image', async (e, dataUrl) => {
     const m = /^data:image\/(png|jpeg);base64,([\s\S]+)$/i.exec(String(dataUrl || ''));
     if (!m) throw new Error('OCR 只接受 PNG 或 JPEG 图片');
@@ -234,7 +258,7 @@ app.whenReady().then(async () => {
       if (lightOcr.available()) {
         try {
           const ocr = await lightOcr.recognize(img, 60000);
-          return { text: ocr.text || '', lang: 'light-ocr', engine: 'light-ocr' };
+          return { text: ocr.text || '', lang: 'light-ocr', engine: 'light-ocr', lines: ocr.lines || [] };
         } catch (error) {
           console.warn('light-ocr 不可用，回退 Windows OCR：' + ((error && error.message) || error));
         }

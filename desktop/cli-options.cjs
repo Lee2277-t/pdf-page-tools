@@ -20,6 +20,8 @@ const HELP = [
   '  rotate   转方向（只改 /Rotate，正文不动）：--angle 90|180|270 [--mode add|set] [--pages "1-3"]',
   '  flatten  压平表单（把已填的值烘进纸面、删掉控件）：签过名 / 带 XFA / 待重绘的件会拒绝',
   '  form     表单字段：默认只读列清单；--set "字段=值" 填好后另存',
+  '  searchable  扫描件 OCR 后写不可见文字层（可搜索 PDF）：--out DIR --dpi 200 [--pages "1-5"] [--font PATH] [--auto|--ocr-json FILE]',
+  '              --vendor DIR 可指定 --auto 用的 light-ocr 运行时',
   '',
   '通用选项',
   '  --out DIR        输出目录（check / diff 不用；attachments 不给就只列清单，删附件时必须给）',
@@ -42,12 +44,12 @@ const HELP = [
   '  3 / 1-5 / 7-3 / z / r2 / 5- / -3 / x3 / 1-20:odd；分号 = 另存一份',
   '',
   'split --keyword 按文字层找页：命中页各成一份、其余页合成一份；两边都去掉空白再比，',
-  '区分大小写。扫描件（没有文字层）会当场拒绝——命令行不做 OCR，请用桌面版的同一功能。',
+  '区分大小写。纯扫描件请先用 searchable 加文字层，也可用桌面版的「按关键词拆」。',
   '',
   '只处理 PDF。损坏件先自动修结构，加密件用 --password 解锁后再动手。'
 ].join('\n');
 
-const COMMANDS = { check: 1, split: 1, arrange: 1, merge: 1, nup: 1, diff: 1, attachments: 1, pagenum: 1, rotate: 1, flatten: 1, form: 1 };
+const COMMANDS = { check: 1, split: 1, arrange: 1, merge: 1, nup: 1, diff: 1, attachments: 1, pagenum: 1, rotate: 1, flatten: 1, form: 1, searchable: 1 };
 
 const VALUE_OPTS = {
   '--out': 'out', '--report': 'report', '--password': 'password', '--password-b': 'passwordB',
@@ -58,7 +60,8 @@ const VALUE_OPTS = {
   '--gap': 'gap', '--name': 'name', '--bookmark': 'bookmark',
   '--format': 'format', '--position': 'position', '--size': 'size', '--start': 'start',
   '--angle': 'angle', '--mode': 'mode', '--level': 'level',
-  '--remove': 'remove', '--keyword': 'keyword', '--set': 'set'
+  '--remove': 'remove', '--keyword': 'keyword', '--set': 'set',
+  '--dpi': 'dpi', '--font': 'font', '--vendor': 'vendor', '--ocr-json': 'ocrJson'
 };
 const FLAG_OPTS = {
   '--force': 'force', '--quiet': 'quiet', '--json': 'json', '--each': 'each',
@@ -66,7 +69,7 @@ const FLAG_OPTS = {
   '--no-flat': 'noFlat', '--no-outline': 'noOutline', '--outline-source': 'outlineSource',
   '--page-num': 'pageNum', '--border': 'border', '--dry-run': 'dryRun', '--strict': 'strict',
   '--no-labels': 'noLabels', '--remove-all': 'removeAll', '--by-bookmark': 'byBookmark',
-  '--drop-xfa': 'dropXfa',
+  '--drop-xfa': 'dropXfa', '--auto': 'auto',
   '--help': 'help', '-h': 'help'
 };
 
@@ -105,7 +108,7 @@ function parseArgs(argv) {
 
 /* 每个选项只在自己的命令上有意义；用错了当场拦下，别让「--name 被悄悄忽略」这种事发生 */
 const OPT_OWNER = {
-  pages: ['split', 'nup', 'pagenum', 'rotate'], each: ['split'], every: ['split'], bySize: ['split'],
+  pages: ['split', 'nup', 'pagenum', 'rotate', 'searchable'], each: ['split'], every: ['split'], bySize: ['split'],
   byBookmark: ['split'], level: ['split'], keyword: ['split'], manifest: ['split'],
   order: ['arrange', 'nup'], rows: ['nup'], cols: ['nup'], sheet: ['nup'], orient: ['nup'],
   margin: ['nup', 'pagenum'], gap: ['nup'], booklet: ['nup'], uniform: ['nup'], noAnnots: ['nup'],
@@ -115,8 +118,9 @@ const OPT_OWNER = {
   angle: ['rotate'], mode: ['rotate'],
   remove: ['attachments'], removeAll: ['attachments'],
   set: ['form'], dropXfa: ['form'],
-  force: ['split', 'arrange', 'merge', 'nup', 'attachments', 'pagenum', 'rotate', 'flatten', 'form'],
-  dryRun: ['split', 'arrange', 'merge', 'nup', 'attachments', 'pagenum', 'rotate', 'flatten', 'form']
+  dpi: ['searchable'], font: ['searchable'], vendor: ['searchable'], ocrJson: ['searchable'], auto: ['searchable'],
+  force: ['split', 'arrange', 'merge', 'nup', 'attachments', 'pagenum', 'rotate', 'flatten', 'form', 'searchable'],
+  dryRun: ['split', 'arrange', 'merge', 'nup', 'attachments', 'pagenum', 'rotate', 'flatten', 'form', 'searchable']
 };
 const OPT_FLAG = (function () {
   const m = {};
@@ -132,6 +136,10 @@ function checkOptionOwners(cmd, o) {
       const flag = (OPT_FLAG[key] || ('--' + key)).replace(/^--?/, '--');
       usageError(flag + ' 不能用在 ' + cmd + ' 上');
     }
+  }
+  if (cmd === 'searchable') {
+    if (Boolean(o.auto) === (o.ocrJson != null)) usageError('searchable 必须从 --auto 和 --ocr-json 中选一个');
+    o.dpi = o.dpi == null ? 200 : intOpt(o.dpi, '--dpi', 36, 600);
   }
   if (cmd === 'attachments' && o.out == null && (o.remove != null || o.removeAll)) {
     usageError('删附件要把结果写出来，得给 --out');

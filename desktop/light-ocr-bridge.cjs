@@ -25,6 +25,7 @@ const readline = require('node:readline');
 const READY_TIMEOUT_MS = 30000;
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const MAX_TIMEOUT_MS = 120000;
+const PDF_TIMEOUT_MS = 30 * 60 * 1000;
 
 let vendorDir = null;
 let child = null;
@@ -109,8 +110,6 @@ function stop() {
   }
   const current = child;
   child = null;
-  readyPromise = null;
-  readyDefer = null;
   if (current) {
     try { current.kill(); } catch (_) {}
   }
@@ -141,17 +140,21 @@ function start() {
     if (stderr.length > 40) stderr.shift();
   });
   proc.on('error', (error) => {
+    if (child !== proc) return;
     failAll(new Error(`light-ocr worker 启动失败：${error.message}`));
+    stop();
   });
-  proc.on('exit', (code, signal) => {
+  proc.stdin.on('error', () => { /* 写入错误由 write 回调处理。 */ });
+  proc.on('close', (code, signal) => {
+    if (child !== proc) return;
     const detail = tail(stderr.join(''), 800);
     child = null;
-    readyPromise = null;
     failAll(new Error(`light-ocr worker 退出（code=${code}${signal ? `, signal=${signal}` : ''}）${detail ? `：${detail}` : ''}`));
   });
 
   const lines = readline.createInterface({ input: proc.stdout, terminal: false });
   lines.on('line', (line) => {
+    if (child !== proc) return;
     let message;
     try { message = JSON.parse(line); } catch (_) { return; }
     if (message.type === 'ready') {
@@ -159,7 +162,6 @@ function start() {
       readyDefer = null;
       readyPromise = null;
       if (defer) defer.resolve(message.version || '');
-      touchIdle();
       return;
     }
     if (message.type === 'fatal') {
@@ -170,6 +172,10 @@ function start() {
     if (message.id === undefined) return;
     const entry = pending.get(message.id);
     if (!entry) return;
+    if (message.progress) {
+      if (entry.onProgress) Promise.resolve().then(() => entry.onProgress(message.progress)).catch(() => {});
+      return;
+    }
     pending.delete(message.id);
     clearTimeout(entry.timer);
     if (message.ok) entry.resolve(message.result || {});
@@ -196,13 +202,14 @@ function enqueue(operation) {
   return run;
 }
 
-function recognize(imagePath, timeoutMs) {
+function request(payload, timeout, onProgress) {
   return enqueue(async () => {
     if (!available()) throw new Error('light-ocr 运行时未安装');
     await start();
-    touchIdle();
+    // 只对空闲 worker 计时，单页 PDF 的识别也可能超过空闲上限。
+    clearTimeout(idleTimer);
+    idleTimer = null;
     const id = ++sequence;
-    const timeout = Math.min(MAX_TIMEOUT_MS, Math.max(5000, Number(timeoutMs) || 60000));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(id);
@@ -210,9 +217,9 @@ function recognize(imagePath, timeoutMs) {
         reject(new Error(`light-ocr 识别超时（${timeout}ms）`));
       }, timeout);
       if (typeof timer.unref === 'function') timer.unref();
-      pending.set(id, { resolve, reject, timer });
+      pending.set(id, { resolve, reject, timer, onProgress });
       try {
-        child.stdin.write(JSON.stringify({ id, op: 'image', path: path.resolve(String(imagePath)) }) + '\n', (error) => {
+        child.stdin.write(JSON.stringify({ id, ...payload }) + '\n', (error) => {
           if (!error) return;
           pending.delete(id);
           clearTimeout(timer);
@@ -223,8 +230,26 @@ function recognize(imagePath, timeoutMs) {
         clearTimeout(timer);
         reject(error);
       }
+    }).finally(() => {
+      if (child) touchIdle();
     });
   });
+}
+
+function recognize(imagePath, timeoutMs) {
+  const timeout = Math.min(MAX_TIMEOUT_MS, Math.max(5000, Number(timeoutMs) || 60000));
+  return request({ op: 'image', path: path.resolve(String(imagePath)) }, timeout);
+}
+
+async function recognizePdf(pdfPath, opts = {}, onProgress) {
+  if (!available()) throw new Error('找不到 light-ocr 运行时，请先运行 scripts/setup-light-ocr-vendor.ps1 或用 --vendor 指定目录');
+  const timeout = Number(opts.timeoutMs);
+  try {
+    return await request({ op: 'pdf', path: path.resolve(String(pdfPath)), dpi: opts.dpi || 200, pageRange: opts.pageRange },
+      timeout > 0 && timeout <= 0x7fffffff ? timeout : PDF_TIMEOUT_MS, onProgress);
+  } catch (error) {
+    throw new Error(`PDF OCR 失败：${error.message}。请检查 PDF 和运行时，或减少识别页数后重试`);
+  }
 }
 
 function dispose() {
@@ -232,4 +257,4 @@ function dispose() {
   stop();
 }
 
-module.exports = { init, available, runtimeInfo, recognize, dispose };
+module.exports = { init, available, runtimeInfo, recognize, recognizePdf, dispose };
