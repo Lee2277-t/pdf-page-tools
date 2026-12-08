@@ -71,6 +71,13 @@ def windows_portable():
                 z.write(p, prefix + 'resources/app/web/' + p.relative_to(ROOT / 'web').as_posix())
         for p in sorted((ROOT / 'desktop').glob('*.ps1')):
             z.write(p, prefix + 'resources/native/' + p.name)
+        # Optional bundled light-ocr runtime (scripts/setup-light-ocr-vendor.ps1).
+        vendor = ROOT / 'desktop/vendor/light-ocr'
+        if (vendor / 'node.exe').exists():
+            for p in sorted(vendor.rglob('*')):
+                if p.is_file():
+                    rel = p.relative_to(vendor).as_posix()
+                    z.write(p, prefix + 'resources/light-ocr/' + rel)
         z.writestr(prefix + 'README.txt', 'Extract the entire ZIP, then run PDFPageTools.exe.\r\nFiles are processed locally. Word pagination and OCR require Windows.\r\n')
     with archive.open('rb') as f:
         digest = hashlib.file_digest(f, 'sha256').hexdigest()

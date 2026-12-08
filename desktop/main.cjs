@@ -4,6 +4,10 @@ const fs = require('fs/promises');
 const os = require('os');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
+const lightOcr = require('./light-ocr-bridge.cjs');
+
+// 可选的本机 OCR 引擎（light-ocr / PP-OCRv6）。没有 vendor 运行时就用 ocr.ps1 兜底。
+lightOcr.init({ app });
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pt',
@@ -226,6 +230,15 @@ app.whenReady().then(async () => {
     try {
       const img = path.join(work, m[1].toLowerCase() === 'jpeg' ? 'page.jpg' : 'page.png');
       await fs.writeFile(img, Buffer.from(m[2], 'base64'));
+      // 优先用 light-ocr：中文明显比 Windows 自带引擎准，且不依赖系统语言包。
+      if (lightOcr.available()) {
+        try {
+          const ocr = await lightOcr.recognize(img, 60000);
+          return { text: ocr.text || '', lang: 'light-ocr', engine: 'light-ocr' };
+        } catch (error) {
+          console.warn('light-ocr 不可用，回退 Windows OCR：' + ((error && error.message) || error));
+        }
+      }
       const r = await runPsScript('ocr.ps1', ['-ImagePath', img], 60000);
       const lines = String(r.out || '').trim().split(/\r?\n/).filter(Boolean);
       let res = null;
@@ -352,6 +365,8 @@ app.whenReady().then(async () => {
     app.quit();
   }
 });
+
+app.on('will-quit', () => { lightOcr.dispose(); });
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();

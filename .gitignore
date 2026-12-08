@@ -1,4 +1,6 @@
 node_modules/
+desktop/vendor/light-ocr/*
+!desktop/vendor/light-ocr/README.md
 desktop/runtime/
 release/
 refactor-backup/

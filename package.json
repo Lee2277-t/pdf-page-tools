@@ -1,6 +1,6 @@
 {
   "name": "pdf-page-tools",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "packageManager": "pnpm@11.25.0",
   "author": "PDFPageTools",
@@ -26,7 +26,8 @@
     "files": ["desktop/*.cjs", "web/**/*", "package.json"],
     "extraResources": [
       { "from": "desktop/word_exact.ps1", "to": "native/word_exact.ps1" },
-      { "from": "desktop/ocr.ps1", "to": "native/ocr.ps1" }
+      { "from": "desktop/ocr.ps1", "to": "native/ocr.ps1" },
+      { "from": "desktop/vendor/light-ocr", "to": "light-ocr" }
     ],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "win": { "target": ["nsis", "zip"] },

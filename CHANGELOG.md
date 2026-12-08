@@ -2,6 +2,18 @@
 
 本项目的重要变更都记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.1.0] - 2026-12-08
+
+### 新增
+
+- 桌面版扫描件 OCR 增加**可选的内置引擎 light-ocr**（PP-OCRv6 small，ONNX Runtime，离线）：中文与数字识别明显优于 Windows 自带引擎，且不依赖系统 OCR 语言包。没安装内置引擎时自动回退到原来的 `Windows.Media.Ocr`，功能与之前一致。
+- 新增 `scripts/setup-light-ocr-vendor.ps1`：把 Node 运行时 + light-ocr 装进 `desktop/vendor/light-ocr`（约 220 MB，已被 `.gitignore` 忽略）；`python scripts/build_release.py windows-portable` 会自动把它打进便携包。
+- 桌面版 OCR 识别结果新增 `engine` 字段（`light-ocr` / 系统 OCR），界面提示同步说明当前用的哪个引擎。
+
+### 说明
+
+- 内置引擎是可选组件，不装也能用；Windows 自带引擎仍是回退路径。
+
 ## [v1.0.0] - 2026-12-08
 
 首个正式 Release：把 PDF / Word / PPT 按页、按章节 / 书签、按页码范围或按关键词拆成多个小文件，全程本机处理，不上传网络。

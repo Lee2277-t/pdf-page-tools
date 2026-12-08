@@ -1065,7 +1065,7 @@
     if (k === 'size') hint = '按大小切要反复试算，页多时会慢一些';
     if (k === 'pdf' && m === 'keyword' && $('#kwOcrHint')) {
       $('#kwOcrHint').textContent = (window.PTNative && window.PTNative.ocrImage)
-        ? '扫描件没有文字层时，会用 Windows 自带的 OCR 在本机识别（离线，页多会慢一些）'
+        ? '扫描件没有文字层时，会用内置的离线 OCR 引擎识别（light-ocr / PP-OCRv6；离线，页多会慢一些）'
         : '当前版本不能识别图片里的字；此功能需要 Windows 桌面版';
     }
     if (k === 'pptx' && m === 'section') {
@@ -3282,7 +3282,7 @@
 
   /* ---------------- 拆分计划（PDF） ---------------- */
 
-  // 扫描件没有文字层时，逐页渲染后交给桌面版的本机 OCR（Windows 自带，离线）
+  // 扫描件没有文字层时，逐页渲染后交给桌面版的内置 OCR（light-ocr，离线；缺失时回退 Windows 自带）
   async function ocrPageTexts(entry, onNote) {
     if (entry.ocrTexts && entry.ocrTexts.length === entry.info.count) return entry.ocrTexts;
     if (!(window.PTNative && window.PTNative.ocrImage)) return null;
@@ -3299,7 +3299,7 @@
     entry.ocrTexts = out;
     var blank = out.filter(function (t) { return !(t || '').replace(/\s+/g, '').length; }).length;
     logNote(entry.name, 'OCR', '本机识别了 ' + out.length + ' 页',
-      blank ? blank + ' 页一个字也没认出来' : '用 Windows 自带的识别引擎，离线，可能有错字', blank ? 'warn' : 'muted');
+      blank ? blank + ' 页一个字也没认出来' : '用内置离线 OCR 引擎（PP-OCRv6），可能有错字', blank ? 'warn' : 'muted');
     return out;
   }
 
