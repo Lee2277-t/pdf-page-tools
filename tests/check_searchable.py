@@ -42,10 +42,17 @@ pages_out = []          # 逐页结论
 
 
 def clip(value, n=DETAIL):
-    """失败明细里的长文本截断，避免 CHECK 那一行失控。"""
+    """失败明细里的长文本截断，避免 CHECK 那一行失控。字符串按字符数，
+    字典/列表按序列化后长度兜一下（字体列表、搜索框列表可能很长）。"""
     if isinstance(value, str):
         s = value.replace("\r", "").replace("\n", "\\n")
         return s if len(s) <= n else s[:n] + "…"
+    try:
+        dumped = json.dumps(value, ensure_ascii=False)
+    except Exception:
+        dumped = repr(value)
+    if len(dumped) > 400:
+        return dumped[:400] + "…"
     return value
 
 
@@ -605,6 +612,7 @@ def finish(jobs):
         "fixtures": sorted({row["fixture"] for row in pages_out}) if pages_out else [],
         "pages": pages_out,
         "failed": fails,
+        "warningCount": len(warnings),
         "warnings": warnings[:20],
     }
     print("CHECK " + json.dumps(report, ensure_ascii=False))
