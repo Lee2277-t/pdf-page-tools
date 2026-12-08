@@ -1,3 +1,9 @@
+# 生成物（不入库）：tests/make_fixtures.py 与 build_single.py 的产物
+fixtures/审计证据汇编.pdf
+fixtures/验收资料.docx
+fixtures/项目汇报.pptx
+分页工具-网页版.html
+
 node_modules/
 desktop/vendor/light-ocr/*
 !desktop/vendor/light-ocr/README.md

@@ -35,7 +35,7 @@ Also included (web UI):
 
 ## Web / desktop / CLI
 
-- **Web (easiest)**: the single-file HTML above. The desktop and the web app share the same engine.
+- **Web (easiest)**: download the single-file HTML above, or build it from source with `python build_single.py` in the repo root (it writes `分页工具-网页版.html`, a build artifact that is not committed). The desktop and the web app share the same engine.
 - **Desktop (Windows, green folder)**: native folder picker, direct writes, "open folder when done", **exact Word pagination** (requires Microsoft Word) and **offline OCR for scanned PDFs** using the built-in Windows recognition engine. The Electron runtime (~322 MB) is **not bundled**; put the matching Electron runtime into `desktop\runtime\` first. Not code-signed.
 - **CLI (batch)**: `desktop\命令行版.bat` exposes the same engine with 11 actions:
   `check`, `split`, `arrange`, `merge`, `nup`, `diff`, `attachments`, `pagenum`, `rotate`, `flatten`, `form`.

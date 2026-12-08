@@ -10,7 +10,7 @@
 
 ## 30 秒上手
 
-1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**（或双击仓库里的 `分页工具-网页版.html`，单个 HTML，约 2.72 MB，离线可用）。
+1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**，或从 [Release](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载单文件 HTML；仓库内运行 `python build_single.py` 生成。单个 HTML，约 2.72 MB，离线可用。
 2. 把 PDF / Word / PPT 拖进虚线框——文件只在你的浏览器里解析，不上传。
 3. 「拆分方式」选 **按 PDF 目录 / 书签拆**（Word 选「按标题拆」，PPT 选「按章节拆」），点 **开始拆分**，结果打包成 ZIP 下载；结果区同时列出每份的页码范围与书签，并可下载 `manifest.json`。
 
@@ -39,18 +39,18 @@
 
 ### 网页版（最省事）
 
-不想下载，直接在线用：**<https://lee2277-t.github.io/pdf-page-tools/>**（部署在 GitHub Pages，和仓库里的单文件网页版是同一份）。
+不想下载，直接在线用：**<https://lee2277-t.github.io/pdf-page-tools/>**（部署在 GitHub Pages，由同一份 `web/` 源码在 CI 内构建）。
 
-也可以双击仓库里的这个文件（或从 [Releases](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载 `pdf-page-tools-web.html`）：
+也可以从 [Releases](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载 `pdf-page-tools-web.html`；要从源码构建，在仓库根目录运行：
 
-```
-分页工具-网页版.html
+```bash
+python build_single.py   # 生成 分页工具-网页版.html（构建产物，不入库）
 ```
 
 - 单个 HTML，约 2.72 MB（2,850,972 字节），**离线可用**；
 - 不引用任何 CDN、不加载外部字体、不需要装东西、不需要启动本地服务器；
 - 手机浏览器也能打开（界面会自适应）；
-- 双击后把文件拖进页面即可。
+- 双击下载或生成的 `分页工具-网页版.html`，把文件拖进页面即可。
 
 ![网页版首屏：把文件拖进虚线框](docs/images/ui-home.png)
 
@@ -319,7 +319,7 @@ python tests/test_cli.py                 # 只跑命令行入口：298 条断言
 
 退出码非 0 就是有失败项。34 项各测什么、每一项的手工命令（重建单文件、17 个引擎用例、用本机 Word / PowerPoint 真打开产物、OCR、加密、损坏修复、抹字、表单、水印、拼图、拆分清单、命令行 298 条断言……）以及独立裁判（MuPDF）怎么复核，见 [docs/testing.md](docs/testing.md)。
 
-> 测试夹具 `fixtures/审计证据汇编.pdf`（12.5 MB）只用于回归，不参与构建，也不随单文件产物分发。
+> 测试夹具 `fixtures/审计证据汇编.pdf`（约 12.5 MB）不入库，首次跑测试前由 `python tests/make_fixtures.py` 生成（`tests/regress.py` 也会在缺失时自动生成）；它只用于回归，不参与构建，也不随单文件产物分发。
 
 > 发布前全量回归（2026-12-08）：默认 34/34、带 `--build` 35/35 通过；CLI 298/298、拆分清单 81/81；单文件 2,850,972 字节。详见 [重构验证结果.md](重构验证结果.md)。
 

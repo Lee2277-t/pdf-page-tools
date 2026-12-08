@@ -4,7 +4,7 @@
 
 ```
 
-├─ 分页工具-网页版.html        # 构建产物：双击即用的单文件
+├─ 分页工具-网页版.html        # 构建产物（不入库）：双击即用的单文件
 ├─ build_single.py             # 把 web/ 内联成一个 HTML
 ├─ web/
 │  ├─ index.html
@@ -26,7 +26,7 @@
 │  ├─ 命令行版.bat              # 双击即用：设 ELECTRON_RUN_AS_NODE 后转给 cli.cjs
 │  └─ preload.cjs              # 暴露 PTNative
 ├─ tests/                      # 夹具、产物、报告、自测脚本
-└─ fixtures/                   # 测试用 PDF / DOCX / PPTX
+└─ fixtures/                   # 测试用 PDF / DOCX / PPTX（大夹具由 tests/make_fixtures.py 生成，不入库）
 ```
 
 关键设计选择：

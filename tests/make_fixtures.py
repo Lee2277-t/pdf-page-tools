@@ -7,6 +7,14 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(os.path.dirname(BASE), 'fixtures')
 os.makedirs(FIX, exist_ok=True)
 
+# PDF 夹具要有一份「整份内嵌」的中文字体，字体瘦身用例（tests/probe_subset.cjs）才有东西可瘦。
+# 优先用本机微软雅黑；Windows 之外没有就退回 PyMuPDF 内置 china-s，该用例会如实报「没嵌字体」。
+CJK_FONT = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts', 'msyh.ttc')
+if not os.path.exists(CJK_FONT):
+    CJK_FONT = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts', 'msyh.ttf')
+HAVE_CJK_FONT = os.path.exists(CJK_FONT)
+CJK_NAME = 'msyh' if HAVE_CJK_FONT else 'china-s'
+
 import fitz  # PyMuPDF
 from PIL import Image, ImageDraw
 from docx import Document
@@ -36,15 +44,18 @@ def make_pdf():
             if k == i + 1:
                 head = v
         title = head or ('正文第 %d 页' % (i + 1))
-        p.insert_font()
-        p.insert_text((60, 80), title, fontsize=18, fontname='china-s')
+        if HAVE_CJK_FONT:
+            p.insert_font(fontname=CJK_NAME, fontfile=CJK_FONT)
+        else:
+            p.insert_font()
+        p.insert_text((60, 80), title, fontsize=18, fontname=CJK_NAME)
         body = '这是用于测试的第 %d 页内容。项目编号 A-2026-%03d，经办人张三。' % (i + 1, i + 1)
         for line in range(12):
-            p.insert_text((60, 140 + line * 28), body, fontsize=11, fontname='china-s')
+            p.insert_text((60, 140 + line * 28), body, fontsize=11, fontname=CJK_NAME)
         if i + 1 == 10:
-            p.insert_text((60, 500), '发票号码 08812345 金额 ￥12,600.00', fontsize=14, fontname='china-s')
+            p.insert_text((60, 500), '发票号码 08812345 金额 ￥12,600.00', fontsize=14, fontname=CJK_NAME)
         if i + 1 == 17:
-            p.insert_text((60, 500), '验收单 已确认 签收人：李四', fontsize=14, fontname='china-s')
+            p.insert_text((60, 500), '验收单 已确认 签收人：李四', fontsize=14, fontname=CJK_NAME)
         if i + 1 == 22:
             img = make_img(os.path.join(FIX, '_stamp.png'), '凭证影像 %d' % (i + 1))
             p.insert_image(fitz.Rect(60, 520, 400, 780), filename=img)
