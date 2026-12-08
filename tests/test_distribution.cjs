@@ -39,20 +39,25 @@ app.whenReady().then(async () => {
     const result = await win.webContents.executeJavaScript(`(async () => {
       const bytes = Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}), c => c.charCodeAt(0));
       await __PT_APP__.addFiles([new File([bytes], 'test.pdf')]);
-      const entry = __PT_APP__.state.files[0], outputs = [];
-      PT.io.nativeWriter = async (name, data) => outputs.push({name, data});
+      const entry = __PT_APP__.state.files[0], outputs = [], pdfs = [];
+      PT.io.nativeWriter = async (name, data) => {
+        outputs.push({name, data});
+        if (/\.pdf$/i.test(name)) pdfs.push({name, data});
+      };
       document.querySelector('#chkOpen').checked = false;
       document.querySelector('#mode').value = 'every_one';
       document.querySelector('#mode').dispatchEvent(new Event('change'));
       await __PT_APP__.runSplit(entry, document.querySelector('#nameTpl').value, 2);
       let pages = 0;
-      for (const out of outputs) pages += (await PT.pdf.load(out.data)).getPageCount();
-      return { sourcePages: entry.info.count, outputs: outputs.length, pages,
+      for (const out of pdfs) pages += (await PT.pdf.load(out.data)).getPageCount();
+      return { sourcePages: entry.info.count, outputs: pdfs.length,
+        manifest: outputs.filter(o => /manifest\.json$/i.test(o.name)).length, pages,
         tag: document.querySelector('#formTag').textContent,
         downloadVisible: !document.querySelector('#downloadApp').hidden,
         hasNative: !!window.PTNative };
     })()`);
     checks.push({ name: 'HTTP PDF split and readback', ok: result.outputs === result.sourcePages && result.pages === result.sourcePages, detail: result });
+    checks.push({ name: 'Split manifest written next to outputs', ok: result.manifest === 1, detail: result });
     checks.push({ name: 'Online platform UI', ok: result.tag === '在线版 · 本地处理' && result.downloadVisible && !result.hasNative });
     checks.push({ name: 'Source unchanged', ok: crypto.createHash('sha256').update(fs.readFileSync(pdfPath)).digest('hex') === digest });
     fs.writeFileSync(path.join(ROOT, 'tests', 'distribution-online.png'), (await win.webContents.capturePage()).toPNG());

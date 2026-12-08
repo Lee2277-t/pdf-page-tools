@@ -180,6 +180,20 @@ input.num{width:92px}
 .results .vmark{flex:none;width:16px;text-align:center;font-weight:700}
 .results .vmark.ok{color:var(--acc2)}
 .results .vmark.bad{color:var(--warn)}
+/* 拆分产物清单：默认四列；批量拆多个来源时多一列「来源」 */
+.manifest-wrap{margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--card);overflow:auto;max-height:320px}
+.manifest-table{width:100%;border-collapse:collapse;font-size:12px}
+.manifest-table th,.manifest-table td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.manifest-table th{position:sticky;top:0;background:var(--card2);color:var(--muted);font-weight:600;white-space:nowrap}
+.manifest-table tbody tr:last-child td{border-bottom:0}
+.manifest-table td{white-space:nowrap}
+.manifest-table td.mfile{max-width:420px;overflow:hidden;text-overflow:ellipsis;color:var(--txt)}
+.manifest-table td.mrange,.manifest-table td.mcount{color:var(--muted);font-variant-numeric:tabular-nums}
+.manifest-table td.msection{max-width:280px;overflow:hidden;text-overflow:ellipsis;color:var(--acc2)}
+.manifest-table .msource{display:none}
+.manifest-table.show-source .msource{display:table-cell}
+.manifest-table td.msource{color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis}
+#manifestBox .picker-head h3{margin-top:16px}
 .formgrid{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;max-height:420px;overflow:auto}
 .formrow{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:12px}
 .formrow .fname{flex:0 0 210px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

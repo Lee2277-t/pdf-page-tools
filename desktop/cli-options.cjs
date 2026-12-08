@@ -10,7 +10,7 @@ const HELP = [
   '',
   '命令',
   '  check    结构体检（只读）：坏在哪、能不能修',
-  '  split    拆分：--pages "1-3;5" / --each / --every 2 / --by-size 5 / --by-bookmark [--level 2] / --keyword "INVOICE,CONTRACT"',
+  '  split    拆分：--pages "1-3;5" / --each / --every 2 / --by-size 5 / --by-bookmark [--level 2] / --keyword "INVOICE,CONTRACT" [--manifest PATH]',
   '  arrange  按给定顺序重排：--order "3,1,2"',
   '  merge    合成一份：按输入顺序（目录会展开）',
   '  nup      多页拼一张：--rows 2 --cols 2 [--booklet] [--uniform] [--pages "1-6"]',
@@ -27,6 +27,7 @@ const HELP = [
   '  --password PW    带打开密码的 PDF',
   '  --password-b PW  diff 的第二份文件的密码（不填就沿用 --password）',
   '  --report FILE    另写一份机器可读的报告 JSON',
+  '  --manifest PATH  split：拆分清单（默认 <输出目录>/manifest.json；批量时给目录，按来源分文件写）',
   '  --quiet          只留最后一行结果',
   '  --json           直接打印完整报告',
   '  --dry-run        只算产物名 / 页数 / 体积，一个文件都不写',
@@ -50,6 +51,7 @@ const COMMANDS = { check: 1, split: 1, arrange: 1, merge: 1, nup: 1, diff: 1, at
 
 const VALUE_OPTS = {
   '--out': 'out', '--report': 'report', '--password': 'password', '--password-b': 'passwordB',
+  '--manifest': 'manifest',
   '--pages': 'pages',
   '--every': 'every', '--by-size': 'bySize', '--order': 'order', '--rows': 'rows',
   '--cols': 'cols', '--sheet': 'sheet', '--orient': 'orient', '--margin': 'margin',
@@ -104,7 +106,7 @@ function parseArgs(argv) {
 /* 每个选项只在自己的命令上有意义；用错了当场拦下，别让「--name 被悄悄忽略」这种事发生 */
 const OPT_OWNER = {
   pages: ['split', 'nup', 'pagenum', 'rotate'], each: ['split'], every: ['split'], bySize: ['split'],
-  byBookmark: ['split'], level: ['split'], keyword: ['split'],
+  byBookmark: ['split'], level: ['split'], keyword: ['split'], manifest: ['split'],
   order: ['arrange', 'nup'], rows: ['nup'], cols: ['nup'], sheet: ['nup'], orient: ['nup'],
   margin: ['nup', 'pagenum'], gap: ['nup'], booklet: ['nup'], uniform: ['nup'], noAnnots: ['nup'],
   noFlat: ['nup'], noOutline: ['nup'], outlineSource: ['nup'], pageNum: ['nup'], border: ['nup'],

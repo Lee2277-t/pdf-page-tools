@@ -2,6 +2,21 @@
 
 本项目的重要变更都记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.2.0] - 2026-12-08
+
+### 新增
+
+- **拆分产物清单（manifest）**：每次拆分（按目录 / 书签、按页数、按页码范围、按关键词、按大小等）除产物文件外再生成一份 `manifest.json`，结构为 `{source, splitMode, totalPages, outputs:[{file, pageRange, pageCount, bookmark? / section?}]}`。
+  - 网页版：结果区显示清单表格，并提供「下载清单 (manifest.json)」；选「直接存到文件夹」时，清单与产物写进同一个子文件夹（写不进去仍可点按钮下载）。
+  - 命令行：`split` 默认在 `--out` 目录写 `manifest.json`；新增 `--manifest <路径>` 可改名 / 改位置，批量拆分时给目录并按来源写 `<原名>_manifest.json`。`--dry-run` 只算不写。
+- README 首屏新增真实操作 GIF `docs/images/demo.gif`：拖入 `fixtures/审计证据汇编.pdf` → 选「按 PDF 目录 / 书签拆」→ 结果区与清单表格。
+- 新增 `tests/test_manifest.py`：书签 / 固定页数 / 关键词 / 批量四类共 81 条断言，逐份用 MuPDF 反查页数、页码范围、正文与书签；`tests/regress.py` 增加 `manifest` 用例。
+
+### 说明
+
+- 清单只记结构，不记正文，也不含密码；`pageRange` 保留产物里的原页序（倒序写 `7-3`）。
+- 本版接在 v1.1.0（light-ocr）之后；单文件网页版约 2.72 MB。
+
 ## [v1.1.0] - 2026-12-08
 
 ### 新增

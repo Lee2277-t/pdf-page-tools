@@ -122,6 +122,8 @@ def main():
         subprocess.run([sys.executable, str(ROOT / "tests" / "make_outline.py")], cwd=str(ROOT), timeout=300)
     if not KWF.exists() or not KWN.exists():
         subprocess.run([sys.executable, str(ROOT / "tests" / "make_keyword.py")], cwd=str(ROOT), timeout=300)
+    if not (ROOT / "tests" / "form" / "无表单.pdf").exists():
+        subprocess.run([sys.executable, str(ROOT / "tests" / "make_form.py")], cwd=str(ROOT), timeout=300)
     for p in (ELECTRON, CLI, SRC, BIG, PAIR, DAM, ENC, OLF, OLN, KWF, KWN):
         if not p.exists():
             print("缺少文件：" + str(p))

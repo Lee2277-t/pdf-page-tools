@@ -500,6 +500,25 @@ def case_cli():
     return run
 
 
+def case_manifest():
+    """拆分清单：书签 / 固定页数 / 关键词三种拆法的 manifest 与落盘产物逐项对拍（页数、范围、正文、书签）。"""
+    def run():
+        if not os.path.exists(TESTS + "/outline/目录样本.pdf"):
+            _run([sys.executable, "tests/make_outline.py"], ROOT, timeout=300)
+        if not os.path.exists(TESTS + "/keyword/关键词样本.pdf"):
+            _run([sys.executable, "tests/make_keyword.py"], ROOT, timeout=300)
+        out, err, ms, rc = _run([sys.executable, "tests/test_manifest.py"], ROOT, timeout=600)
+        if err:
+            return False, err, {}
+        data, perr = _last_tag(out, "MANIFEST_TEST")
+        if perr:
+            return False, perr + "｜" + (out or "")[-300:], {}
+        ok = rc == 0 and data.get("ok") is True
+        return ok, None if ok else "清单断言未全过：" + json.dumps(
+            data.get("failed"), ensure_ascii=False)[:300], {"cases": data.get("cases"), "failed": data.get("failed")}
+    return run
+
+
 def case_build():
     def run():
         out, err, ms, rc = _run([sys.executable, "build_single.py"], ROOT, timeout=300)
@@ -559,6 +578,7 @@ CASES = [
     ("attachrm", "界面按名字删附件（勾选删→出件回读→全删→空勾拦下）", case_attachrm_ui(), False),
     ("objstm", "写出体检：对象流 + 版本下限警告", case_objstm(), False),
     ("cli", "命令行批量入口（check/split/arrange/merge/nup + 目录批量）", case_cli(), False),
+    ("manifest", "拆分产物清单（书签 / 页数 / 关键词 → 与落盘产物逐项对拍）", case_manifest(), False),
     ("diffui", "两版对比界面闭环（选两份→逐页比→自比→交换→只读）", case_diff_ui(), False),
     ("distribution", "HTTP 在线拆分 + 离线下载 + 手机下载页", case_distribution, False),
 ]

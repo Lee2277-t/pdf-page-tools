@@ -18,6 +18,7 @@
     busy: false, lastOutputs: null, zipBase: '拆分结果'
   };
   var lastEmitMsg = '';
+  var lastManifest = null;
 
   var MODES = {
     pdf: [
@@ -3642,6 +3643,8 @@
     PT.cancel.flag = false; $('#btnStop').hidden = false;
     $('#results').innerHTML = '';
     lastEmitMsg = '';
+    lastManifest = null;
+    if ($('#manifestBox')) $('#manifestBox').hidden = true;
     var tpl = $('#nameTpl').value || '{name}_{i}';
     var pad = Math.max(1, Math.min(6, parseInt($('#optPad').value, 10) || 2));
     var startIdx = 1;
@@ -3722,7 +3725,59 @@
     });
   }
 
-  async function emit(outputs, zipBase, extName, note, who) {
+  /* ---------------- 拆分清单 ---------------- */
+
+  function manifestLabel(m) {
+    return m ? (PT.splitModeLabel[m.splitMode] || m.splitMode || '') : '';
+  }
+
+  function paintManifest(m) {
+    lastManifest = m || null;
+    var box = $('#manifestBox');
+    if (!box) return;
+    if (!lastManifest || !lastManifest.outputs.length) {
+      box.hidden = true;
+      return;
+    }
+    var multi = lastManifest.outputs.some(function (o) { return !!o.source; });
+    var table = $('#manifestTable');
+    table.classList.toggle('show-source', multi);
+    var body = $('#manifestBody');
+    body.innerHTML = '';
+    lastManifest.outputs.forEach(function (o) {
+      var tr = document.createElement('tr');
+      function cell(text, cls, title) {
+        var td = document.createElement('td');
+        td.textContent = text == null ? '' : String(text);
+        if (cls) td.className = cls;
+        if (title) td.title = title;
+        tr.appendChild(td);
+      }
+      cell(o.file, 'mfile', o.file);
+      cell(o.pageRange || '—', 'mrange');
+      cell(o.pageCount + ' 页', 'mcount');
+      cell(o.bookmark || o.section || '—', 'msection', o.bookmark || o.section || '');
+      if (multi) cell(o.source || '', 'msource');
+      body.appendChild(tr);
+    });
+    var sum = $('#manifestSum');
+    sum.textContent = (multi ? '共 ' + lastManifest.outputs.length + ' 份 · ' : '')
+      + '总页数 ' + lastManifest.totalPages + ' · ' + manifestLabel(lastManifest);
+    box.hidden = false;
+  }
+
+  function downloadManifest() {
+    if (!lastManifest) return toast('还没有拆分清单，先完成一次拆分', true);
+    try {
+      var text = PT.manifestJson(lastManifest);
+      PT.downloadBlob(new Blob([text], { type: 'application/json;charset=utf-8' }), 'manifest.json');
+      toast('清单已开始下载（manifest.json）');
+    } catch (e) {
+      failToast(e, '下载清单失败');
+    }
+  }
+
+  async function emit(outputs, zipBase, extName, note, who, manifest) {
     if (!outputs.length) throw new Error('没有生成任何文件');
     var cap = capOpts(), capRes = null;
     if (cap) {
@@ -3764,6 +3819,22 @@
       setBar(b ? (a / b) * 100 : 0);
       setStatus('写出 ' + a + (b > 100 ? '' : '/' + b));
     });
+    /* 直接存文件夹时，清单和产物写进同一个子文件夹；ZIP / 单文件下载走结果区的「下载清单」。
+       清单写失败不影响已经写好的产物，只提示可以手动下载。 */
+    if (manifest && res.kind === 'dir') {
+      try {
+        var msub = PT.sanitize(zipBase.replace(/\.zip$/i, ''), 60);
+        await PT.saveOne(msub + '/manifest.json',
+          new TextEncoder().encode(PT.manifestJson(manifest)));
+        logNote(who || zipBase, '拆分清单', '已写入',
+          msub + '/manifest.json · ' + manifest.outputs.length + ' 份', 'ok');
+      } catch (me) {
+        toast('产物已写好，但清单没能写进文件夹；可点结果区的「下载清单 (manifest.json)」另存：' +
+          ((me && me.message) || String(me)), true);
+        logNote(who || zipBase, '拆分清单', '写入失败',
+          (me && me.message) || String(me), 'warn');
+      }
+    }
     // 结果列表
     var ul = $('#results');
     outputs.forEach(function (o) {
@@ -3831,6 +3902,7 @@
     var batch = $('#chkAllSame').checked && opts.mode !== 'selected';
     var targets = batch ? state.files.filter(function (f) { return f.kind === c.kind && !f.err; }) : [c];
     var all = [];
+    var manifests = [];
     for (var t = 0; t < targets.length; t++) {
       PT.checkCancel();
       var e = targets[t];
@@ -3940,11 +4012,20 @@
         outs.forEach(function (o, i) { o.name = names3[i]; o.total = e.info.count; });
       }
       outs.forEach(function (o) { o.kind = e.kind; });
+      manifests.push(PT.buildManifest({
+        source: e.name,
+        splitMode: opts.mode,
+        totalPages: e.kind === 'docx' ? (e.info.pageCount || 0) : (e.info.count || 0),
+        outputs: outs,
+        kind: e.kind
+      }));
       all = all.concat(outs || []);
     }
     if (!all.length) throw new Error('没有生成任何文件');
     var zipBase = PT.stripExt(c.name) + '_拆分' + (all.length > 1 ? '_' + all.length + '份' : '');
-    await emit(all, zipBase, '', '', targets.length > 1 ? c.name + ' 等 ' + targets.length + ' 份' : c.name);
+    var manifest = PT.mergeManifests(manifests);
+    await emit(all, zipBase, '', '', targets.length > 1 ? c.name + ' 等 ' + targets.length + ' 份' : c.name, manifest);
+    paintManifest(manifest);
     return all;
   }
 
@@ -4210,6 +4291,8 @@
       if (wmImage && wmImage.url) URL.revokeObjectURL(wmImage.url);
       wmImage = null;
       $('#results').innerHTML = '';
+      lastManifest = null;
+      if ($('#manifestBox')) $('#manifestBox').hidden = true;
       setStatus('');
       setBar(0);
       renderFileList();
@@ -4241,6 +4324,7 @@
     $('#btnSelEven').addEventListener('click', function () { bulkSelect('even'); });
 
     $('#btnRun').addEventListener('click', run);
+    $('#btnManifest').addEventListener('click', downloadManifest);
     $('#docInfo').addEventListener('click', function (e) {
       if (!e.target) return;
       if (e.target.id === 'btnSavePlain') savePlainCopy(cur());

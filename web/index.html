@@ -664,6 +664,20 @@
       </div>
       <div class="bar"><div id="barFill"></div></div>
       <ul id="results" class="results"></ul>
+      <div id="manifestBox" hidden>
+        <div class="picker-head">
+          <h3>拆分清单</h3>
+          <span id="manifestSum" class="muted"></span>
+          <button class="ghost sm" id="btnManifest" type="button">下载清单 (manifest.json)</button>
+        </div>
+        <div class="manifest-wrap">
+          <table id="manifestTable" class="manifest-table">
+            <thead><tr><th>文件</th><th>页码</th><th>页数</th><th class="msection">书签 / 章节</th><th class="msource">来源</th></tr></thead>
+            <tbody id="manifestBody"></tbody>
+          </table>
+        </div>
+        <p class="hint">清单记录来源、拆法、总页数与每份的页码范围；选「存到文件夹」时会和产物一起写成 manifest.json，打包下载时可点上面的按钮另存。</p>
+      </div>
       <div id="valBox" hidden>
         <div class="picker-head">
           <h3>校验结果</h3>

@@ -360,6 +360,76 @@
     return { kind: 'zip', count: toFiles.length };
   };
 
+  /* ---------- 拆分产物清单（manifest） ---------- */
+  /* 一次拆分除了产物文件，还交一份机器可读的清单：
+     { source, splitMode, totalPages, outputs:[{ file, pageRange, pageCount, bookmark? / section? }] }
+     页面顺序按产物里的原顺序写（7-3 就写 7-3），不重排；页数以产物回读口径为准。 */
+
+  PT.splitModeLabel = {
+    every_one: '每页一个文件', fixed: '每隔几页一个文件', ranges: '按页码范围拆',
+    odd_even: '奇数页 / 偶数页', at_pages: '在指定页前断开', bookmark: '按目录 / 书签拆',
+    keyword: '按关键词拆', size: '按文件大小拆', selected: '只拆勾选的页', all: '整个文件',
+    heading: '按标题拆', section: '按章节 / 分节拆', exact_page: '按 Word 真实分页拆',
+    rendered_page: '按估算页拆', manual_break: '按分页符拆',
+    every_n_blocks: '每隔几段一个文件', every_block: '每段一个文件'
+  };
+
+  PT.buildManifest = function (spec) {
+    spec = spec || {};
+    var outs = spec.outputs || [], items = [];
+    for (var i = 0; i < outs.length; i++) {
+      var o = outs[i];
+      if (!o || o.extra) continue;
+      var item = {
+        file: o.name || o.file || '',
+        pageRange: PT.pagesToRanges((o.pages && o.pages.length) ? o.pages
+          : (o.start != null && o.end != null ? PT.rangeToArray(o.start, o.end) : [])),
+        pageCount: (o.pages && o.pages.length) ? o.pages.length
+          : (o.start != null && o.end != null ? (o.end - o.start + 1) : 0)
+      };
+      var title = o.title || o.label || '';
+      if (title && title !== '前置页') {
+        if (spec.splitMode === 'bookmark') item.bookmark = title;
+        else if (spec.kind && spec.kind !== 'pdf') item.section = title;
+      }
+      items.push(item);
+    }
+    return {
+      source: spec.source || '',
+      splitMode: spec.splitMode || '',
+      totalPages: spec.totalPages == null ? 0 : spec.totalPages,
+      outputs: items
+    };
+  };
+
+  PT.manifestJson = function (m) {
+    return JSON.stringify(m, null, 2) + '\n';
+  };
+
+  /* 批量拆分（一次处理多个来源）时合成一份：每个 output 多带 source，顶层 totalPages 是各来源之和。 */
+  PT.mergeManifests = function (list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return null;
+    if (list.length === 1) return list[0];
+    var outputs = [], total = 0;
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      total += m.totalPages || 0;
+      for (var j = 0; j < (m.outputs || []).length; j++) {
+        var o = {}, src = m.outputs[j];
+        for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) o[k] = src[k];
+        o.source = m.source;
+        outputs.push(o);
+      }
+    }
+    return {
+      source: list.map(function (m) { return m.source; }).join('、'),
+      splitMode: list[0].splitMode || '',
+      totalPages: total,
+      outputs: outputs
+    };
+  };
+
   /* ---------- 停止长任务 ---------- */
 
   PT.cancel = { flag: false };

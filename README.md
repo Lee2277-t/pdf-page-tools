@@ -10,9 +10,13 @@
 
 ## 30 秒上手
 
-1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**（或双击仓库里的 `分页工具-网页版.html`，单个 HTML，约 2.83 MB，离线可用）。
+1. 打开 **[在线试用](https://lee2277-t.github.io/pdf-page-tools/)**（或双击仓库里的 `分页工具-网页版.html`，单个 HTML，约 2.72 MB，离线可用）。
 2. 把 PDF / Word / PPT 拖进虚线框——文件只在你的浏览器里解析，不上传。
-3. 「拆分方式」选 **按 PDF 目录 / 书签拆**（Word 选「按标题拆」，PPT 选「按章节拆」），点 **开始拆分**，结果打包成 ZIP 下载。
+3. 「拆分方式」选 **按 PDF 目录 / 书签拆**（Word 选「按标题拆」，PPT 选「按章节拆」），点 **开始拆分**，结果打包成 ZIP 下载；结果区同时列出每份的页码范围与书签，并可下载 `manifest.json`。
+
+![真实操作演示：拖入 PDF → 按目录 / 书签拆 → 结果区生成拆分清单](docs/images/demo.gif)
+
+下面是同一操作的结果截图（含拆分清单表）：
 
 ![拖入 PDF，按目录 / 书签拆](docs/images/ui-split-bookmark.png)
 
@@ -43,7 +47,7 @@
 分页工具-网页版.html
 ```
 
-- 单个 HTML，约 2.83 MB（2,825,901 字节），**离线可用**；
+- 单个 HTML，约 2.72 MB（2,850,972 字节），**离线可用**；
 - 不引用任何 CDN、不加载外部字体、不需要装东西、不需要启动本地服务器；
 - 手机浏览器也能打开（界面会自适应）；
 - 双击后把文件拖进页面即可。
@@ -70,6 +74,7 @@ desktop\启动桌面版.bat
 ```
 desktop\命令行版.bat check  报告.pdf
 desktop\命令行版.bat split  一批文件\ --every 2 --out 产物\
+desktop\命令行版.bat split  fixtures\审计证据汇编.pdf --by-bookmark --out 产物\ --manifest 产物\清单.json
 desktop\命令行版.bat arrange 报告.pdf --order 3,1,2 --out 产物\
 desktop\命令行版.bat merge  a.pdf b.pdf --name 合订本 --out 产物\
 desktop\命令行版.bat nup    报告.pdf --rows 2 --cols 1 --out 产物\
@@ -90,6 +95,7 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - **不会悄悄覆盖**：同名产物已存在就报错退出（退出码 1），确认要覆盖加 `--force`；
 - `--dry-run` 只算不写：`split / arrange / merge / nup` 都能干跑——产物名、页数、体积、会不会撞名全都先报出来，一份产物都不写、输出目录也不建（你显式给的 `--report` 仍会写）；轮 37–48 再把 `attachments / pagenum / rotate / flatten / form` 补进干跑；撞到同名产物照样按真跑那样拦下，要放行配 `--force`；
 - 每份产物写完都会**回读数页数**核对；`--report 报告.json` 存整趟明细（不含口令）；`--json` 让标准输出变成一行 JSON，方便别的脚本接；
+- 每次 `split` 还会写一份**拆分产物清单** `manifest.json`：默认在 `--out` 目录，`--manifest 路径` 可改名 / 改位置；批量拆分时 `--manifest` 给目录，按来源写 `<原名>_manifest.json`。清单记录来源、拆法、总页数与每份的 `pageRange / pageCount`（书签拆多一个 `bookmark`，PPT / Word 章节写 `section`），格式见 [三、输出与命名](#三输出与命名)。`--dry-run` 只算不写，不落清单；
 - `diff` 只读、要正好两份文件（先旧后新）：逐页比文字 / 版式 / 图片数 / 批注数，外加元数据、书签、表单字段；默认「比出差别」也算正常跑完（退出码 0），加 `--strict` 才在不一样时退 1，适合放进脚本当闸门；`--password` 给第一份、`--password-b` 单独给第二份；
 - `attachments` 默认只读列清单；加 `--out DIR` 才把能解的附件落盘；加 `--remove "名字"`（英文逗号分隔多个）或 `--remove-all` 则删完另存 `原名_附件已删.pdf`——名字大小写不敏感、也认导出时的安全名，点名的附件有任何一个找不到就整趟失败、不出文件；干跑会报准确产物体积；
 - `pagenum` 加真文字页码（`--format "{n}/{total}"`、六个位置、字号 / 离边 / 起始号 / 选页），`rotate` 只改每页 `/Rotate`（`--angle 90|180|270`、`--mode add|set`、`--pages`）；这两个都只加 / 只转，正文与文字一个字节不动；
@@ -204,7 +210,32 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 - 桌面版默认写入你选的文件夹，每批产物放在一个以「原文件名_拆分_N份」命名的子文件夹里；
 - 文件名会做 Windows 非法字符清理，重名会自动加 `-2`、`-3`。
 
-按目录 / 书签拆完，5 份产物直接打包成一个 ZIP：
+### 拆分产物清单（manifest）
+
+每次拆分（网页版 / 桌面版 / 命令行）除产物文件外，还会生成一份 `manifest.json`：
+
+- 网页版在结果区直接显示清单表格，点 **下载清单 (manifest.json)** 另存；选「直接存到文件夹」时，清单和产物写进同一个子文件夹（写不进去时仍可点按钮下载）；
+- 命令行默认写到 `--out` 输出目录，`--manifest 路径` 可改名 / 改位置；批量拆分时给目录，按来源写 `<原名>_manifest.json`；
+- 清单只记结构（来源、拆法、总页数、每份的范围与页数），不记正文，也不含密码。
+
+`splitMode` 取 `bookmark` / `keyword` / `ranges` / `every_one` / `fixed` / `size` / `section` 等；`pageRange` 保留产物里的原页序（倒序就写 `7-3`）；书签拆多一个 `bookmark`（前置页不算书签，不硬编），PPT / Word 的章节名写 `section`。示例：
+
+```json
+{
+  "source": "审计证据汇编.pdf",
+  "splitMode": "bookmark",
+  "totalPages": 26,
+  "outputs": [
+    { "file": "审计证据汇编_第01份_1-2页.pdf", "pageRange": "1-2", "pageCount": 2, "bookmark": "封面与声明" },
+    { "file": "审计证据汇编_第02份_3-7页.pdf", "pageRange": "3-7", "pageCount": 5, "bookmark": "第一章 项目背景" },
+    { "file": "审计证据汇编_第03份_8-14页.pdf", "pageRange": "8-14", "pageCount": 7, "bookmark": "第二章 采购凭证" },
+    { "file": "审计证据汇编_第04份_15-20页.pdf", "pageRange": "15-20", "pageCount": 6, "bookmark": "第三章 验收与发票" },
+    { "file": "审计证据汇编_第05份_21-26页.pdf", "pageRange": "21-26", "pageCount": 6, "bookmark": "附录 影像资料" }
+  ]
+}
+```
+
+按目录 / 书签拆完，5 份产物直接打包成一个 ZIP（结果是上面的清单 + 文件列表）：
 
 ![按目录 / 书签拆成 5 份](docs/images/ui-result.png)
 
@@ -275,20 +306,22 @@ desktop\命令行版.bat form    问卷.pdf --set "占位姓名=甲" --set "同�
 
 > 测试脚本里的 PyMuPDF 是 AGPL-3.0，只在生成/校验夹具时使用，**不随网页版或桌面版分发**；发布产物本身不含 AGPL 代码。
 
-日常只用记一条命令——它把「重建单文件网页版 + 32 项测试」串起来（带 `--build` 时末行是 `合计 33/33`），十几分钟出结果，每项打印一行「通过 / 失败 + 耗时」：
+日常只用记一条命令——它把「重建单文件网页版 + 34 项测试」串起来（带 `--build` 时末行是 `合计 35/35`），十几分钟出结果，每项打印一行「通过 / 失败 + 耗时」：
 
 ```bash
 cd pdf-page-tools
 python tests/regress.py --build          # 连单文件网页版一起重建，再跑全部测试
 python tests/regress.py --list           # 列出全部用例名与说明
 python tests/regress.py nupprobe nupui   # 只跑某几项
+python tests/test_manifest.py            # 只跑拆分清单：书签 / 页数 / 关键词 / 批量 81 条断言
+python tests/test_cli.py                 # 只跑命令行入口：298 条断言
 ```
 
-退出码非 0 就是有失败项。32 项各测什么、每一项的手工命令（重建单文件、17 个引擎用例、用本机 Word / PowerPoint 真打开产物、OCR、加密、损坏修复、抹字、表单、水印、拼图、命令行 298 条断言……）以及独立裁判（MuPDF）怎么复核，见 [docs/testing.md](docs/testing.md)。
+退出码非 0 就是有失败项。34 项各测什么、每一项的手工命令（重建单文件、17 个引擎用例、用本机 Word / PowerPoint 真打开产物、OCR、加密、损坏修复、抹字、表单、水印、拼图、拆分清单、命令行 298 条断言……）以及独立裁判（MuPDF）怎么复核，见 [docs/testing.md](docs/testing.md)。
 
 > 测试夹具 `fixtures/审计证据汇编.pdf`（12.5 MB）只用于回归，不参与构建，也不随单文件产物分发。
 
-> 发布前重构末次实测（2026-10-29）：全量回归 33/33 通过，CLI 298/298，逐项耗时合计 473,988 ms；单文件 2,825,901 字节。详见 [重构验证结果.md](重构验证结果.md)。
+> 发布前全量回归（2026-12-08）：默认 34/34、带 `--build` 35/35 通过；CLI 298/298、拆分清单 81/81；单文件 2,850,972 字节。详见 [重构验证结果.md](重构验证结果.md)。
 
 ---
 
@@ -303,7 +336,7 @@ python tests/regress.py nupprobe nupui   # 只跑某几项
 | [docs/precision.md](docs/precision.md) | 四 | 精度说明全文：每个功能的做法、代价与边界 |
 | [docs/features.md](docs/features.md) | 二 | 二十三个通用功能的完整说明 |
 | [docs/known-limits.md](docs/known-limits.md) | 七 | 已知限制 / 没做的部分，26 条全文 |
-| [docs/testing.md](docs/testing.md) | 八 | 自测方法全文：32 项测试与逐项手工命令 |
+| [docs/testing.md](docs/testing.md) | 八 | 自测方法全文：34 项测试与逐项手工命令 |
 | [docs/refactor-log.md](docs/refactor-log.md) | 九 | 建议的下一步与逐轮重构记录 |
 | [docs/comparison.md](docs/comparison.md) | 十 | 和顶级工具的逐项对照 |
 | [维护导航.md](维护导航.md) | — | 仓库原有的接手开发导航 |

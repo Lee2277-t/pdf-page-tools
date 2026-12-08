@@ -267,7 +267,8 @@ async function jobSplit(bytes, file, o) {
           ? '_其余页.pdf'
           : '_第' + rangeLabel(it.pages) + '页_命中.pdf')
         : stemOf(file) + '_第' + rangeLabel(it.pages) + '页.pdf';
-    list.push({ name: name, b64: toB64(it.data), bytes: it.data.length, pages: it.pages });
+    list.push({ name: name, b64: toB64(it.data), bytes: it.data.length, pages: it.pages,
+      title: it.title, role: it.role });
   }
   /* --by-size 尽力而为：单页本身就超、或整份共用一个图片 / 字体对象时切不到目标，
      引擎仍会把这一页单独成份交出来。这里如实点名，别让脚本以为「拆了就达标了」。 */
@@ -277,7 +278,17 @@ async function jobSplit(bytes, file, o) {
     over = list.filter(function (x) { return x.bytes > target; })
       .map(function (x) { return { name: x.name, bytes: x.bytes }; });
   }
-  return { total: src.total, note: src.note, outputs: list, over: over, outline: outline, keyword: keyword };
+  const splitMode = o.byBookmark ? 'bookmark'
+    : o.keyword != null ? 'keyword'
+      : o.bySize != null ? 'size'
+        : o.pages != null ? 'ranges'
+          : o.each ? 'every_one' : 'fixed';
+  const manifest = PT.buildManifest({
+    source: path.basename(file), splitMode: splitMode, totalPages: src.total,
+    outputs: list, kind: 'pdf'
+  });
+  return { total: src.total, note: src.note, outputs: list, over: over, outline: outline,
+    keyword: keyword, manifest: manifest, splitMode: splitMode };
 }
 
 async function jobArrange(bytes, file, o) {
@@ -367,6 +378,29 @@ function writeOutputs(outDir, list, force) {
   return targets;
 }
 
+/* 拆分清单落点：单份来源默认 <out>/manifest.json；批量按来源分开写，避免互相覆盖。
+   --manifest 可以指一个文件，也可以指一个目录（结尾带 / 或已存在的目录）。 */
+function manifestPathFor(file, o, multi) {
+  const arg = o.manifest;
+  if (arg) {
+    const abs = path.resolve(arg);
+    const asDir = /[\\/]$/.test(String(arg)) || (fs.existsSync(abs) && fs.statSync(abs).isDirectory());
+    if (multi) {
+      if (!asDir) usageError('批量拆分时 --manifest 要给一个目录（现在指向文件：' + arg + '）');
+      return path.join(abs, sanitize(stemOf(file)) + '_manifest.json');
+    }
+    return asDir ? path.join(abs, 'manifest.json') : abs;
+  }
+  if (multi) return path.join(o.out, sanitize(stemOf(file)) + '_manifest.json');
+  return path.join(o.out, 'manifest.json');
+}
+
+function writeManifest(target, manifest) {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, PT.manifestJson(manifest), 'utf-8');
+  return target;
+}
+
 function line(ok, text) {
   if (OPTS.quiet || OPTS.json) return;
   console.log((ok ? 'OK   ' : 'FAIL ') + text);
@@ -377,7 +411,7 @@ function warn(text) {
   console.log('WARN ' + text);
 }
 
-const report = { tool: '分页拆分工具 · 命令行', cmd: null, at: new Date().toISOString(), out: null, ok: false, failed: 0, dryRun: false, same: null, files: [], outputs: [], planned: [], ms: 0 };
+const report = { tool: '分页拆分工具 · 命令行', cmd: null, at: new Date().toISOString(), out: null, ok: false, failed: 0, dryRun: false, same: null, files: [], outputs: [], planned: [], manifests: [], ms: 0 };
 
 /* 各动作共用报告登记；计时与业务字段仍由动作自己填写。 */
 function recordEntry(entry, o) {
@@ -913,13 +947,23 @@ async function runBatch(cmd, files, o) {
               '（共 ' + r.outputs.reduce(function (s, x) { return s + x.bytes; }, 0) + ' 字节），没写文件'));
         } else {
           writeOutputs(o.out, r.outputs, o.force);
+          if (cmd === 'split' && r.manifest) {
+            const mp = manifestPathFor(item.file, o, files.length > 1);
+            writeManifest(mp, r.manifest);
+            entry.manifest = mp;
+            report.manifests.push({
+              source: r.manifest.source, mode: r.manifest.splitMode,
+              path: mp, outputs: r.manifest.outputs.length
+            });
+          }
           for (const it of r.outputs) {
             report.outputs.push({ file: item.file, name: it.name, bytes: it.bytes, pages: it.pages });
           }
           entry.ms = Date.now() - t;
           line(true, path.basename(item.file) + ' · ' + r.total + ' 页' +
             (entry.note ? '（' + entry.note + '）' : '') + ' → ' + r.outputs.map(function (x) { return x.name; }).join(' / ') +
-            (r.nup ? ' · ' + r.nup.sheets + ' 张纸' : ''));
+            (r.nup ? ' · ' + r.nup.sheets + ' 张纸' : '') +
+            (entry.manifest ? ' · 清单 ' + path.basename(entry.manifest) : ''));
         }
         /* 拆不到目标这件事干跑也能看出来（体积已在内存里算过），照样点名 */
         if (r.over && r.over.length) {
@@ -1151,6 +1195,14 @@ async function run() {
   if (!files.length) usageError('没有可处理的文件');
   if (cmd === 'diff' && files.length !== 2) {
     usageError('diff 只收两个 PDF 文件（目录展开后是 ' + files.length + ' 个）');
+  }
+  /* 批量拆分要按来源分清单：--manifest 必须给目录；在动手前拦下，别等写下产物才报错 */
+  if (cmd === 'split' && o.manifest && files.length > 1) {
+    const mabs = path.resolve(o.manifest);
+    const mdir = /[\\/]$/.test(String(o.manifest)) || (fs.existsSync(mabs) && fs.statSync(mabs).isDirectory());
+    if (!mdir) {
+      usageError('批量拆分时 --manifest 要给一个目录（现在指向文件：' + o.manifest + '）');
+    }
   }
 
   if (cmd !== 'check' && cmd !== 'diff') {
