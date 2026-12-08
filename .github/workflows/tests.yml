@@ -54,7 +54,7 @@ jobs:
           Write-Host "electron version = $ver  (source: package.json devDependencies.electron)"
           "version=$ver" >> $env:GITHUB_OUTPUT
 
-      # Electron 的 postinstall 走 @electron/get，二进制落在 %LOCALAPPDATA%\electron\Cache。
+      # 二进制最终落在 %LOCALAPPDATA%\electron\Cache（install.js 里 @electron/get 的缓存根）。
       # 按版本缓存这一层，命中时省掉约 158MB 下载（electron-v44.9.3-win32-x64.zip）。
       - name: 缓存 Electron 二进制
         uses: actions/cache@v4
