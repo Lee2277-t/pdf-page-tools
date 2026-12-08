@@ -1,4 +1,4 @@
-/* 命令行版：一条命令处理一个文件或一整个目录。
+﻿/* 命令行版：一条命令处理一个文件或一整个目录。
    跑法（Windows）：命令行版.bat split 资料\ --pages "1-3;5" --out 输出
    直接调用：ELECTRON_RUN_AS_NODE=1 desktop\runtime\electron.exe desktop\cli.cjs <命令> ...
    这里的引擎就是界面用的那一套（core.js / pdf-crypt.js / engine-pdf.js），原样 eval 进来，
@@ -216,7 +216,7 @@ async function jobSplit(bytes, file, o) {
       const texts = await pdfPageTexts(src.bytes);
       const hasText = texts.some(function (t) { return (t || '').replace(/\s+/g, '').length >= 5; });
       if (!hasText) {
-        throw new Error('这份 PDF 没有文字层（像是扫描件），请先用 searchable 加文字层，或用桌面版的「按关键词拆」。');
+        throw new Error('这份 PDF 没有文字层（像是扫描件），请先用 searchable 命令做本机 OCR 加文字层，或用桌面版的「按关键词拆」。');
       }
       const hit = {};
       texts.forEach(function (t, idx) {
@@ -771,7 +771,7 @@ async function cmdSearchable(files, o, font) {
           pages, fontBytes: font.bytes, fontName: font.name, skipPagesWithText: true, dryRun: !!o.dryRun
         });
 
-        const output = { file: item.file, name: stemOf(name) + '-可搜索.pdf', bytes: r.outputBytes, pages: src.total };
+        const output = { file: item.file, name: stemOf(name) + '_可搜索.pdf', bytes: r.outputBytes, pages: src.total };
         if (!o.dryRun) await verifyPages(r.bytes, src.total);
         const [target] = planOutputs(o.out, [output], o.force);
         if (o.dryRun) report.planned.push(output);

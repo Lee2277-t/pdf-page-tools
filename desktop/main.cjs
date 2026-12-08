@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session } = require('electron');
+﻿const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const os = require('os');
@@ -224,18 +224,26 @@ app.whenReady().then(async () => {
 
   /* ---------- 扫描件 OCR（Windows 自带引擎，离线） ---------- */
 
-  let cjkFont;
-  ipcMain.handle('cjk-font', () => {
-    if (!cjkFont) cjkFont = findCjkFont();
-    return cjkFont;
-  });
+  // 界面缓存检测结果。每次 IPC 重新查找，安装字体后才能在当前窗口刷新。
+  ipcMain.handle('cjk-font', () => findCjkFont());
+
+  // 有些机器的 %TEMP% 对桌面进程不可写（组策略 / 安全软件），退到 userData 下的临时目录。
+  async function makeWorkDir(prefix) {
+    try {
+      return await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+    } catch (error) {
+      const base = path.join(app.getPath('userData'), 'temp');
+      await fs.mkdir(base, { recursive: true });
+      return await fs.mkdtemp(path.join(base, prefix));
+    }
+  }
 
   ipcMain.handle('ocr-pdf', async (e, payload) => {
     if (process.platform !== 'win32') throw new Error('桌面版 PDF OCR 仅支持 Windows');
     if (!lightOcr.available()) throw new Error('缺少 light-ocr 运行时，请重新安装含 OCR 的桌面版或运行 scripts/setup-light-ocr-vendor.ps1');
     if (!(payload?.data instanceof Uint8Array) || !payload.data.length) throw new Error('请传入非空的 PDF 文件字节');
     const { data, dpi, pageRange } = payload;
-    const work = await fs.mkdtemp(path.join(os.tmpdir(), 'pt-ocr-pdf-'));
+    const work = await makeWorkDir('pt-ocr-pdf-');
     try {
       const file = path.join(work, 'scan.pdf');
       await fs.writeFile(file, data);
@@ -250,7 +258,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('ocr-image', async (e, dataUrl) => {
     const m = /^data:image\/(png|jpeg);base64,([\s\S]+)$/i.exec(String(dataUrl || ''));
     if (!m) throw new Error('OCR 只接受 PNG 或 JPEG 图片');
-    const work = await fs.mkdtemp(path.join(os.tmpdir(), 'pt-ocr-'));
+    const work = await makeWorkDir('pt-ocr-');
     try {
       const img = path.join(work, m[1].toLowerCase() === 'jpeg' ? 'page.jpg' : 'page.png');
       await fs.writeFile(img, Buffer.from(m[2], 'base64'));
@@ -387,6 +395,59 @@ app.whenReady().then(async () => {
       console.log('OCRTEST ' + JSON.stringify({ ok: false, error: (e && e.message) || String(e) }));
     }
     app.quit();
+  }
+
+  if (process.env.PT_SEARCHABLE_TEST === '1') {
+    win.hide();
+    const fixtureDir = path.join(__dirname, '..', 'tests', 'searchable');
+    const name = '扫描单栏.pdf';
+    const watchdog = setTimeout(() => {
+      console.log('SEARCHABLE_UI ' + JSON.stringify({ ok: false, error: '桌面 UI 回归超时' }));
+      app.quit();
+    }, 300000);
+    try {
+      const fixture = process.env.PT_SEARCHABLE_FIXTURE || path.join(fixtureDir, name);
+      const b64 = (await fs.readFile(fixture)).toString('base64');
+      const js = `(async () => {
+        const u8 = Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0));
+        const A = window.__PT_APP__;
+        await A.addFiles([new File([u8], ${JSON.stringify(name)})]);
+        document.querySelector('[data-tab=searchable]').click();
+        await A.prepareSearchable();
+        if (document.querySelector('[data-panel=searchable]').hidden) throw new Error('扫描件面板没有打开');
+        // 这份夹具在 200 dpi 下会把首个 2 识别成全角，严格反查需要 300 dpi。
+        document.querySelector('#tlDpi').value = '300';
+        document.querySelector('input[name=out][value=dir]').checked = true;
+        document.querySelector('#chkValidate').checked = true;
+        const got = [];
+        const orig = PT.io.nativeWriter;
+        PT.io.nativeWriter = async (rel, data) => {
+          // 只替换输出边界。保留真实的文件载入、OCR、写回和自动校验。
+          got.push({ name: rel.split('/').pop(), data });
+        };
+        try { await A.run(); } finally { PT.io.nativeWriter = orig; }
+        return { files: got.map(f => f.name), data: got[0] && got[0].data,
+          status: document.querySelector('#status').textContent,
+          info: document.querySelector('#tlInfo').textContent,
+          font: document.querySelector('#tlFontInfo').textContent,
+          validation: document.querySelector('#valSum').textContent,
+          toast: document.querySelector('.toast')?.textContent };
+      })()`;
+      const { data, toast, ...result } = await win.webContents.executeJavaScript(js);
+      if (result.files.length !== 1 || result.files[0] !== '扫描单栏_可搜索.pdf' || !data?.length) {
+        throw new Error('没有生成预期的可搜索 PDF：' + (toast || result.status || '无状态'));
+      }
+      if (!result.validation.includes('1 份通过')) throw new Error('自动校验失败：' + result.validation);
+      const outDir = path.join(fixtureDir, 'out');
+      await fs.mkdir(outDir, { recursive: true });
+      await fs.writeFile(path.join(outDir, name), Buffer.from(data));
+      console.log('SEARCHABLE_UI ' + JSON.stringify({ ok: true, ...result, bytes: data.length }));
+    } catch (e) {
+      console.log('SEARCHABLE_UI ' + JSON.stringify({ ok: false, error: (e && e.message) || String(e) }));
+    } finally {
+      clearTimeout(watchdog);
+      app.quit();
+    }
   }
 });
 

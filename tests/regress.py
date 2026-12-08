@@ -359,6 +359,20 @@ def case_pagenum_ui():
     return run
 
 
+def case_searchable_ui():
+    """桌面 UI 真 OCR 全流程；受限会话的启动重试策略在 tests/test_searchable_ui.py 里。"""
+    def run():
+        out, err, ms, rc = _run([sys.executable, "tests/test_searchable_ui.py"], ROOT, None, timeout=1200)
+        if err:
+            return False, err, {}
+        data, err = _last_tag(out, "UI_SEARCHABLE")
+        if err:
+            return False, err, {}
+        ok = rc == 0 and data.get("ok") is True
+        return ok, None if ok else data.get("error") or "桌面扫描件回归失败", data
+    return run
+
+
 def case_rotate_engine():
     """转方向：四向夹具（0/90/180/270 + 竖版）→ 引擎探针 8 趟作业 → MuPDF 反查
        （每页 /Rotate 对 · 显示尺寸交换 · 原词一字不差 · 黑块落在该落的角 ·
@@ -573,6 +587,7 @@ CASES = [
     ("nupprobe", "拼图（几合1）探针 + MuPDF 反查（张数不多不少 · 逐格取文与像素对拍 · 格外必须白）", case_nup_engine(), False),
     ("nupui", "拼图界面闭环（填格数→选纸型→挑页→出件→回读纸上的字）", case_nup_ui(), False),
     ("pagenumui", "加页码界面闭环（填格式→选位置→出件→回读页码与正文）", case_pagenum_ui(), False),
+    ("searchableui", "扫描件转可搜索：桌面 UI 真 OCR → 可搜索 PDF", case_searchable_ui(), False),
     ("rotateprobe", "转方向引擎探针 + MuPDF 反查（每页转向 · 显示尺寸 · 词框与四角 · 逐页像素）", case_rotate_engine(), False),
     ("rotateui", "转方向界面闭环（选角度→选页→出件→回读转向与原文）", case_rotate_ui(), False),
     ("attachrm", "界面按名字删附件（勾选删→出件回读→全删→空勾拦下）", case_attachrm_ui(), False),

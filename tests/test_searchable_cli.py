@@ -1,4 +1,4 @@
-"""使用已知 OCR 文字和坐标验证 CLI，独立用 MuPDF 检查产物。"""
+﻿"""使用已知 OCR 文字和坐标验证 CLI，独立用 MuPDF 检查产物。"""
 import json
 from pathlib import Path
 import shutil
@@ -63,7 +63,7 @@ def main():
             args = ("--ocr-json", ocr, "--out", out, "--font", FONT)
             rc, summary, log = run_cli(node, source, *args)
             assert rc == 0 and summary and summary["ok"] and summary["outputs"] == 1, log
-            verify_pdf(source, out / f"{source.stem}-可搜索.pdf", expected)
+            verify_pdf(source, out / f"{source.stem}_可搜索.pdf", expected)
             page_count += len(expected)
 
         rc, summary, log = run_cli(node, source, *args)

@@ -5,14 +5,14 @@
 
   PT.validate = {
     /* 单份回读，返回 {kind, count, pageCount, blockCount, media, firstText, size} */
-    async probe(kind, bytes) {
+    async probe(kind, bytes, textPage) {
       if (kind === 'pdf') {
         var d = await PT.pdf.load(bytes);
         var count = d.getPageCount();
         var firstText = 0;
         try {
           var js = await PT.pdfjs.open(bytes.slice(0));
-          firstText = ((await PT.pdfjs.pageText(js, 1)) || '').trim().length;
+          firstText = ((await PT.pdfjs.pageText(js, textPage || 1)) || '').trim().length;
         } catch (e) { /* 文字提取失败不阻断校验 */ }
         return { kind: kind, count: count, firstText: firstText, size: bytes.length };
       }
@@ -27,11 +27,11 @@
       throw new Error('未知格式：' + kind);
     },
 
-    /* 规则检查：expect = { pages }（该份应有的页数）。返回 { ok, problems:[], info } */
+    /* 规则检查：expect.pages 是总页数，expect.textPage 是抽查文字的页码（默认首页）。 */
     async check(kind, bytes, expect) {
       expect = expect || {};
       try {
-        var info = await this.probe(kind, bytes);
+        var info = await this.probe(kind, bytes, expect.textPage);
         var problems = [];
         if (kind === 'docx') {
           // Word 页数是估算值，只作参考，不判失败
@@ -43,7 +43,10 @@
           if (expect.pages != null && info.count !== expect.pages) {
             problems.push('页数不符：应有 ' + expect.pages + ' 页，实际 ' + info.count + ' 页');
           }
-          if (kind === 'pdf' && !info.firstText) problems.push('第一页提取不到文字（可能是扫描件，或字体没有文字层）');
+          if (kind === 'pdf' && !info.firstText) {
+            var where = expect.textPage > 1 ? '第 ' + expect.textPage + ' 页' : '第一页';
+            problems.push(where + '提取不到文字（可能是扫描件，或字体没有文字层）');
+          }
           if (kind === 'pptx' && !info.count) problems.push('没有幻灯片');
         }
         return { ok: problems.length === 0, problems: problems, info: info };
@@ -59,7 +62,7 @@
         PT.checkCancel();
         var o = outputs[i];
         var expectPages = o.pages && o.pages.length;
-        var r = await this.check(o.kind, o.data, { pages: expectPages });
+        var r = await this.check(o.kind, o.data, { pages: expectPages, textPage: o.textPage });
         if (!r.ok) failed++;
         var note = '', pages = null, text = '—', media = null, blocks = null;
         if (r.info) {

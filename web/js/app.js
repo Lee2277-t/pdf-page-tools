@@ -1025,22 +1025,13 @@
   }
 
   function toggleModeRows() {
-    var m = $('#mode').value, k = curKind(), info = cur() && cur().info;
-    $('#rowN').hidden = !(m === 'fixed' || m === 'every_n_blocks');
-    $('#rowRanges').hidden = m !== 'ranges';
-    $('#rowCuts').hidden = m !== 'at_pages';
-    $('#rowLevel').hidden = !(m === 'bookmark' || m === 'heading');
-    $('#rowWordBreak').hidden = !(k === 'docx' && (m === 'rendered_page' || m === 'fixed' || m === 'ranges'));
-    $('#rowSize').hidden = m !== 'size';
-    $('#rowKeyword').hidden = m !== 'keyword';
-    $('#rowSelMerge').hidden = m !== 'selected';
-    $('#pickerHead').hidden = m !== 'selected';
-    var tab = currentTab();
+    var tab = currentTab(), k = curKind();
     var isDiff = tab === 'diff';
-    $('#nameSettings').hidden = isDiff || tab === 'merge' || tab === 'compress';
-    $('#lockSettings').hidden = isDiff;
-    $('#rowOpenValidate').hidden = isDiff;
-    $('#rowOut').hidden = isDiff;
+    var hideOutputSettings = isDiff || (tab === 'searchable' && !(window.PTNative && PTNative.ocrPdf));
+    $('#nameSettings').hidden = isDiff || tab === 'merge' || tab === 'compress' || tab === 'searchable';
+    $('#lockSettings').hidden = hideOutputSettings;
+    $('#rowOpenValidate').hidden = hideOutputSettings;
+    $('#rowOut').hidden = hideOutputSettings;
     // 文字稿 / 图片导出只对「拆分 + PDF」有意义，别的组合藏起来免得误会
     $('#rowExtract').hidden = !(k === 'pdf' && tab === 'split');
     // 盖章：拆分和页面整理都会产出新 PDF
@@ -1050,6 +1041,19 @@
     // 压缩只产出一份，不需要「每份校验」；对比根本不产出文件
     var valLabel = $('#chkValidate') && $('#chkValidate').closest('label');
     if (valLabel) valLabel.hidden = isDiff || tab === 'compress';
+    $('#btnRun').textContent = { merge: '合并成一个 PDF', arrange: '生成新文件', compress: '压缩这个文件',
+      diff: '对比这两份', searchable: '生成可搜索 PDF' }[tab] || '开始拆分';
+    if (tab === 'searchable') { $('#pickerHead').hidden = true; return; }
+    var m = $('#mode').value, info = cur() && cur().info;
+    $('#rowN').hidden = !(m === 'fixed' || m === 'every_n_blocks');
+    $('#rowRanges').hidden = m !== 'ranges';
+    $('#rowCuts').hidden = m !== 'at_pages';
+    $('#rowLevel').hidden = !(m === 'bookmark' || m === 'heading');
+    $('#rowWordBreak').hidden = !(k === 'docx' && (m === 'rendered_page' || m === 'fixed' || m === 'ranges'));
+    $('#rowSize').hidden = m !== 'size';
+    $('#rowKeyword').hidden = m !== 'keyword';
+    $('#rowSelMerge').hidden = m !== 'selected';
+    $('#pickerHead').hidden = m !== 'selected';
     var hint = '';
     if (k === 'docx' && m === 'rendered_page' && info && !info.hasRenderedInfo) {
       hint = '⚠ 这份 Word 没记下分页，按页拆会不准。建议改用「按标题拆」，或先在 Word 里打开、保存一次。';
@@ -1077,7 +1081,6 @@
     }
     if (k === 'selected') hint = '在下面预览里点选页面，点选的顺序就是生成的顺序';
     $('#modeHint').textContent = hint;
-    $('#btnRun').textContent = { merge: '合并成一个 PDF', arrange: '生成新文件', compress: '压缩这个文件', diff: '对比这两份' }[tab] || '开始拆分';
   }
 
   // 整份共用的大资源（嵌入字体 / 跨页图片）会让每份产物各带一份，提前算给使用者看
@@ -3179,6 +3182,7 @@
     else if (name === 'arrange') renderOrg();
     else if (name === 'compress') renderCmpInfo();
     else if (name === 'diff') prepareDiff();
+    else if (name === 'searchable') prepareSearchable();
     else if (name === 'split' && cur()) {
       refreshModeSelect(); renderDocInfo(); renderPreview();
     }
@@ -3627,9 +3631,12 @@
   }
 
   /* ---------------- 运行 ---------------- */
+  var searchableDesktopHint = '网页版没有本机 OCR 和系统字体，这个功能要在桌面版用';
+
   async function run() {
     if (state.busy) return;
     var tab = currentTab();
+    if (tab === 'searchable' && !(window.PTNative && PTNative.ocrPdf)) return toast(searchableDesktopHint, true);
     var c = cur();
     var pair = null;
     if (tab === 'diff') {
@@ -3655,6 +3662,7 @@
       else if (tab === 'merge') made = await runMerge();
       else if (tab === 'compress') made = await runCompress(c);
       else if (tab === 'diff') made = await runDiffUI(pair.a, pair.b);
+      else if (tab === 'searchable') made = await runSearchable(c);
       // 附件（.txt / 图片）不是拆分产物，别混进「自动校验每份」
       if (tab !== 'compress' && $('#chkValidate').checked && made && made.length) {
         await runValidation(made.filter(function (o) { return !o.extra; }));
@@ -3663,7 +3671,7 @@
     } catch (e) {
       console.error(e);
       setStatus('');
-      var tabName = { split: '拆分', arrange: '整理', merge: '合并', compress: '压缩', diff: '对比' }[tab] || tab;
+      var tabName = { split: '拆分', arrange: '整理', merge: '合并', compress: '压缩', diff: '对比', searchable: '扫描件' }[tab] || tab;
       var who = tab === 'diff' && pair ? (pair.a.name + ' ↔ ' + pair.b.name) : (c || {}).name;
       if (e && e.cancelled) {
         setStatus('已停止');
@@ -4145,6 +4153,102 @@
     return outs;
   }
 
+  /* ---------------- 扫描件转可搜索 PDF ---------------- */
+  var searchableFont;
+
+  function detectSearchableFont() {
+    return PTNative.cjkFont().catch(function (e) { return { why: e.message }; });
+  }
+
+  function searchableFontError(font) {
+    var why = (font && font.why || '原因未知').replace('，请用 --font 指定一个 .ttf', '');
+    return '没找到可嵌入的中文字体：' + why + '；请装一个 TTF 中文字体或反馈';
+  }
+
+  async function prepareSearchable(refreshFont) {
+    var native = !!(window.PTNative && PTNative.ocrPdf);
+    var info = $('#tlInfo'), fontInfo = $('#tlFontInfo'), c = cur();
+    $('#tlOptions').hidden = !native;
+    $('#tlFontRefresh').hidden = !native;
+    var pdf = c && c.kind === 'pdf';
+    var summary = pdf && c.info ? c.info.count + ' 页 · ' + PT.fmtSize(c.size)
+      : pdf ? c.err || '正在读取…' : '先添加一份 PDF';
+    info.textContent = summary;
+    if (!native) { fontInfo.textContent = searchableDesktopHint; return; }
+
+    if (pdf && c.pdfDoc && c.info.count) {
+      // 只抽查首页，避免打开面板时遍历长文档。实际跳过哪些页由引擎判断。
+      PT.pdfjs.pageText(c.pdfDoc, 1).then(function (content) {
+        if (cur() !== c || currentTab() !== 'searchable') return;
+        info.textContent = summary + (content.trim() ? ' · 首页已有可提取文字' : ' · 首页未检测到文字层');
+      }).catch(function () { /* 抽查失败时仍保留页数和大小 */ });
+    }
+    if (refreshFont || !searchableFont) {
+      fontInfo.textContent = '正在检测本机可嵌入的中文字体…';
+      searchableFont = detectSearchableFont();
+    }
+    var pending = searchableFont;
+    var font = await pending;
+    if (pending !== searchableFont) return;
+    fontInfo.textContent = font && font.path ? font.name + '（' + PT.fmtSize(font.bytes.byteLength) + '，系统字体）'
+      : searchableFontError(font);
+  }
+
+  async function runSearchable(c) {
+    if (!(window.PTNative && PTNative.ocrPdf)) throw new Error(searchableDesktopHint);
+    if (!c || c.kind !== 'pdf') throw new Error('扫描件功能只支持 PDF，请添加一份 PDF。');
+    await ensureInfo(c);
+    if (c.err) throw new Error(c.err);
+    var dpi = parseInt($('#tlDpi').value, 10) || 200;
+    var raw = $('#tlPages').value.trim(), total = c.info.count;
+    var pageRange = { start: 1, end: total };
+    if (raw) {
+      var selected = PT.parsePageSpec(raw, total).sort(function (a, b) { return a - b; });
+      if (!selected.length || !selected.every(function (page, i) { return page === selected[0] + i; })) {
+        throw new Error('页码范围目前只支持连续区间（如 3-9）');
+      }
+      pageRange = { start: selected[0], end: selected[selected.length - 1] };
+    }
+
+    var skipText = $('#tlSkipText').checked;
+    var font = await detectSearchableFont();
+    if (!font || !font.path) throw new Error(searchableFontError(font));
+    PT.checkCancel();
+    var totalPages = pageRange.end - pageRange.start + 1;
+    var off = PTNative.onOcrPdfProgress(function (p) {
+      if (PT.cancel.flag) return;
+      setBar(Math.min(70, (p.page - pageRange.start + 1) / totalPages * 70));
+      setStatus('正在识别第 ' + p.page + ' 页…');
+    });
+    var ocr;
+    try {
+      setStatus('正在识别扫描件（本机 OCR，离线）…');
+      ocr = await PTNative.ocrPdf({ data: new Uint8Array(c.buf), dpi: dpi, pageRange: pageRange });
+    } finally { off(); }
+    PT.checkCancel();
+
+    var pages = PT.pdf.ocrToDisplayPages(ocr.pages);
+    setBar(78);
+    setStatus('正在把文字写回页面（文字层不可见）…');
+    var res = await PT.pdf.addTextLayer(c.buf, {
+      pages: pages, fontBytes: new Uint8Array(font.bytes), fontName: font.name, skipPagesWithText: skipText
+    });
+    if (!res.pages) throw new Error('没有可处理的页：' + (res.skipped.length ? res.skipped[0].why : '没有识别到文字'));
+    PT.checkCancel();
+    var base = PT.stripExt(c.name) + '_可搜索';
+    // 整份 PDF 都会另存，校验文字时抽查实际写入的页，因为首页可能不在所选范围内。
+    var outs = [{ name: base + '.pdf', data: res.bytes, kind: 'pdf', pages: PT.rangeToArray(1, total),
+      textPage: res.pagesDrawn[0].page }];
+    var note = '识别了 ' + res.pages + ' 页、写回 ' + res.lines + ' 行 ' + res.chars + ' 字；文字层不可见，页面像素不变；嵌入字体 ' +
+      (res.font.name || font.name) + ' ' + PT.fmtSize(res.font.bytes) +
+      (res.skipped.length ? '；跳过 ' + res.skipped.length + ' 页（' + res.skipped[0].why + '）' : '');
+    setBar(90);
+    await emit(outs, base, 'pdf', note, c.name);
+    lastEmitMsg = note + ' · ' + lastEmitMsg;
+    logNote(c.name, '扫描件', '写回文字层', res.pages + ' 页 / ' + res.lines + ' 行 / ' + res.chars + ' 字', 'ok');
+    return outs;
+  }
+
   async function runMerge() {
     var pdfs = mergePdfs();
     if (pdfs.length < 2) throw new Error('合并至少要 2 个 PDF。现在只有 ' + pdfs.length + ' 个，请再添加一个。');
@@ -4446,6 +4550,7 @@
       orgInsertFrom(f.value, $('#orgInsertRange').value.trim());
     });
     $('#btnMergeAdd').addEventListener('click', function () { $('#fileInput').click(); });
+    $('#tlFontRefresh').addEventListener('click', function () { prepareSearchable(true); });
     $('#btnValExport').addEventListener('click', exportValidation);
 
     $('#btnLog').addEventListener('click', function () {
@@ -4490,6 +4595,7 @@
   window.__PT_APP__ = {
     state: state, addFiles: addFiles, runSplit: runSplit, run: run,
     switchTab: switchTab, renderOrg: renderOrg, removeFileAt: removeFileAt,
+    prepareSearchable: prepareSearchable, runSearchable: runSearchable,
     exportValidation: exportValidation,
     audit: audit, logNote: logNote, logCsv: logCsv, exportLog: exportLog,
     org: {

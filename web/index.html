@@ -63,6 +63,7 @@
       <button class="tab" data-tab="merge" aria-pressed="false">合并</button>
       <button class="tab" data-tab="compress" aria-pressed="false">压缩</button>
       <button class="tab" data-tab="diff" aria-pressed="false">两版对比</button>
+      <button class="tab" data-tab="searchable" aria-pressed="false">扫描件</button>
     </div>
 
     <div class="panel" data-panel="split">
@@ -540,6 +541,40 @@
         <span class="hint">扫描件效果最明显。整份都是文字的文件本来就不大，压不动时会如实告诉你，不会硬塞一份更大的。</span>
       </div>
       <div class="docinfo" id="cmpInfo"></div>
+    </div>
+
+    <div class="panel" data-panel="searchable" hidden>
+      <p class="tip">扫描件里只有图片、搜不到字。这个工具在本机逐页 OCR，把识别出的文字作为「不可见文字层」写回去。另存的 PDF 能搜索、能复制，页面像素不变。全部在本机处理，不上传网络。</p>
+      <div id="tlOptions">
+        <div class="row">
+          <label for="tlDpi">识别清晰度</label>
+          <select id="tlDpi">
+            <option value="150">快（150 dpi，字小/密时可能漏）</option>
+            <option value="200" selected>推荐（200 dpi）</option>
+            <option value="300">最清楚（300 dpi，最慢）</option>
+          </select>
+          <span class="hint">dpi 越高识别越准、越慢；几十页的扫描件建议先用 200</span>
+        </div>
+        <div class="row">
+          <label for="tlPages">页码范围</label>
+          <input type="text" id="tlPages" placeholder="留空 = 全部" class="text">
+          <span class="hint">只支持连续区间（如 3-9 或 3-）。另存时保留整份 PDF，只给选定的页加文字层。</span>
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="tlSkipText" checked> 已有文字层的页不动</label>
+          <span class="muted">这些页本来就能搜，重复加会串行；勾着更安全</span>
+        </div>
+      </div>
+      <div class="row">
+        <label>嵌入字体</label>
+        <span id="tlFontInfo" class="hint" aria-live="polite">正在检测本机可嵌入的中文字体…</span>
+        <button type="button" class="ghost sm" id="tlFontRefresh">重新检测</button>
+      </div>
+      <div class="row">
+        <label>说明</label>
+        <span class="hint">需要桌面版（本机 OCR + 系统字体）；网页版只能用其它功能。</span>
+      </div>
+      <div class="docinfo" id="tlInfo"></div>
     </div>
 
     <div class="panel" data-panel="diff" hidden>
