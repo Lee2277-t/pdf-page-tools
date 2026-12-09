@@ -37,7 +37,7 @@ jobs:
           # 它作为 /PDFPageTools-offline.html 随站点提供，构建脚本同一条。
           python scripts/build_release.py web
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: release/web
       - id: deployment
