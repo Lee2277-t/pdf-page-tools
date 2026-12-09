@@ -15,7 +15,7 @@
     "build:linux": "electron-builder --linux --publish never"
   },
   "devDependencies": {
-    "electron": "44.9.3",
+    "electron": "45.6.1",
     "electron-builder": "26.18.1"
   },
   "build": {
