@@ -31,12 +31,15 @@ jobs:
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: '1'
         run: |
-          python build_single.py
-          mkdir -p _site && cp "分页工具-网页版.html" _site/index.html
+          # 站点发「多文件版」：首屏只有 HTML + CSS + 外壳脚本，pdf.js / pdf-lib / 各引擎按需加载。
+          # 以前这里是把 2.7MB 的单文件整包当 index.html，首屏等于把离线包整个下载一遍。
+          # 单文件仍然要产（离线双击、Release 资产），只是不再兼任网站首页：
+          # 它作为 /PDFPageTools-offline.html 随站点提供，构建脚本同一条。
+          python scripts/build_release.py web
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: release/web
       - id: deployment
         uses: actions/deploy-pages@v4
         continue-on-error: true

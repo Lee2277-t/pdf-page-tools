@@ -43,7 +43,7 @@
 
 ### 网页版（最省事）
 
-不想下载，直接在线用：**<https://lee2277-t.github.io/pdf-page-tools/>**（部署在 GitHub Pages，由同一份 `web/` 源码在 CI 内构建）。
+不想下载，直接在线用：**<https://lee2277-t.github.io/pdf-page-tools/>**（部署在 GitHub Pages，由同一份 `web/` 源码在 CI 内构建成多文件站点：首屏只有 HTML + CSS + 外壳脚本，pdf.js / pdf-lib / 各格式引擎在第一次真要处理文件时才加载，首屏约 47 KB）。
 
 也可以从 [Releases](https://github.com/Lee2277-t/pdf-page-tools/releases/latest) 下载 `pdf-page-tools-web.html`；要从源码构建，在仓库根目录运行：
 
@@ -51,7 +51,8 @@
 python build_single.py   # 生成 分页工具-网页版.html（构建产物，不入库）
 ```
 
-- 单个 HTML，约 2.75 MB（2,879,841 字节），**离线可用**；
+- 单个 HTML，约 2.74 MB（2,869,675 字节），**离线可用**；
+- 分两层：首屏外壳约 335 KB 打开就执行，pdf.js / pdf-lib / JSZip / pdf.worker 等约 2.41 MB 收在同一文件里但按需注入——打开时不用先解析两兆多脚本，双击仍是零网络请求；
 - 不引用任何 CDN、不加载外部字体、不需要装东西、不需要启动本地服务器；
 - 手机浏览器也能打开（界面会自适应）；
 - 双击下载或生成的 `分页工具-网页版.html`，把文件拖进页面即可。

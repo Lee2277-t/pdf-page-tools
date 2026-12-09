@@ -2,6 +2,21 @@
 
 本项目的重要变更都记在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 变更
+
+- **首屏瘦身**：网站不再把 2.7 MB 的离线单文件整包当首页。Pages 改为部署 `release/web` 多文件站点，首屏 HTML 约 47 KB，pdf.js / pdf-lib / JSZip / 三个格式引擎（约 2.41 MB）改由 `web/js/loader.js` 在第一次真要处理文件时才加载；首屏关键路径（文档 + CSS + 外壳脚本）344,013 字节，gzip 约 81 KB。
+- `web/index.html` 的脚本清单改为「外壳 5 个 + `script[type="text/plain"][data-pt-src]` 占位 8 个」；占位既是托管版的按需下载清单，也是单文件构建的填充目标，只有一份来源。
+- `build_single.py` 相应改为两层构建：外壳内联执行，引擎整段内嵌但延后注入；worker 不再在打开时就执行，改为第一次处理 PDF 时才注入（`file://` / 桌面版仍是主线程 fake worker，站点走真 Worker）。
+- 离线单文件仍然是一个文件、零外部请求，体积 2,869,675 字节（外壳 342,937 + 按需 2,526,738）；换行统一为 LF，跨平台构建字节数一致。
+- 新增 `scripts/measure_first_screen.py`：口径化地量「首屏文档 / 首屏关键路径 / 按需」，避免以后又靠印象讨论体积。
+
+### 说明
+
+- 引擎没有改动，`tests/test_manifest.py` 仍 81/81 通过。
+- 桌面版走 `pt://`、离线单文件走 `file://`，这两条路径依旧不启用真 Worker（与改动前一致），因此 Safari / file:// 的兼容面没有变化。
+
 ## [v1.3.0] - 2026-12-09
 
 ### 新增

@@ -275,6 +275,9 @@
     if (entry._infoP) return entry._infoP;
     entry._infoP = (async function () {
       setStatus('正在读取 ' + entry.name + ' …');
+      /* 引擎按需加载：第一次真的要读文件时才把 pdf.js / pdf-lib / 对应格式的引擎取下来。
+         状态行先亮出来，用户看到的是「正在读取」，不会以为点了没反应。 */
+      if (PT.ensureFor) await PT.ensureFor(entry.kind || 'pdf');
       try {
         if (entry.kind === 'pdf') {
           entry.buf = await readBuf(entry.file);
@@ -3645,6 +3648,14 @@
     } else if (tab !== 'merge') {
       if (!c) return toast('请先选择文件', true);
       if (c.err) return toast(c.err, true);
+    }
+    // 引擎按需加载：开工前把这一步要用的引擎备好；拉不下来就说清楚，别让它变成「点了没反应」
+    if (PT.ensureFor) {
+      try {
+        await PT.ensureFor(tab === 'merge' || tab === 'diff' ? 'pdf' : ((c && c.kind) || 'pdf'));
+      } catch (e) {
+        return toast((e && e.message) || '引擎没能加载，刷新页面再试', true);
+      }
     }
     state.busy = true; $('#btnRun').disabled = true; setBar(0);
     PT.cancel.flag = false; $('#btnStop').hidden = false;

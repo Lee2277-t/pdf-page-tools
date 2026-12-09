@@ -783,18 +783,26 @@
   </form>
 </dialog>
 
-<script src="vendor/pdf-lib.min.js"></script>
-<script src="vendor/jszip.min.js"></script>
-<script src="vendor/pdf.min.js"></script>
-<script src="vendor/pdf.worker.min.js"></script>
+<!-- 首屏：界面骨架 + 按需加载器。这五个文件是「双击就要能看见界面」的最小集合。 -->
+<script src="js/loader.js"></script>
 <script src="js/core.js"></script>
-<script src="js/pdf-crypt.js"></script>
-<script src="js/engine-pdf.js"></script>
-<script src="js/engine-docx.js"></script>
-<script src="js/engine-pptx.js"></script>
 <script src="js/engine-validate.js"></script>
 <script src="js/ui-report.js"></script>
 <script src="js/app.js"></script>
+
+<!-- 引擎层：这里只登记「叫什么、在哪个组」。
+     托管版由 loader.js 按 src 在第一次真的要读文件时下载；
+     单文件构建（build_single.py）会把下列每一条填成完整的内联代码，
+     所以离线双击时一个网络请求都不用发，也就不存在 file:// 下的 Worker 跨协议问题。
+     顺序即加载顺序：worker 必须在 pdf.js 解析第一份 PDF 之前就位。 -->
+<script type="text/plain" data-pt-src="vendor/pdf.worker.min.js" data-pt-group="pdf" data-pt-inline-only></script>
+<script type="text/plain" data-pt-src="vendor/pdf-lib.min.js" data-pt-group="pdf"></script>
+<script type="text/plain" data-pt-src="vendor/jszip.min.js" data-pt-group="pdf docx pptx"></script>
+<script type="text/plain" data-pt-src="vendor/pdf.min.js" data-pt-group="pdf"></script>
+<script type="text/plain" data-pt-src="js/pdf-crypt.js" data-pt-group="pdf"></script>
+<script type="text/plain" data-pt-src="js/engine-pdf.js" data-pt-group="pdf"></script>
+<script type="text/plain" data-pt-src="js/engine-docx.js" data-pt-group="docx"></script>
+<script type="text/plain" data-pt-src="js/engine-pptx.js" data-pt-group="pptx"></script>
 
 </body>
 </html>
