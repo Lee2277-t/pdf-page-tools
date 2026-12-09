@@ -22,17 +22,58 @@
     "appId": "app.pdfpagetools.desktop",
     "productName": "PDFPageTools",
     "electronVersion": "44.9.3",
-    "directories": { "output": "release/desktop" },
-    "files": ["desktop/*.cjs", "web/**/*", "package.json"],
+    "directories": {
+      "output": "release/desktop"
+    },
+    "files": [
+      "desktop/*.cjs",
+      "web/**/*",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "desktop/word_exact.ps1", "to": "native/word_exact.ps1" },
-      { "from": "desktop/ocr.ps1", "to": "native/ocr.ps1" },
-      { "from": "desktop/vendor/light-ocr", "to": "light-ocr" }
+      {
+        "from": "desktop/word_exact.ps1",
+        "to": "native/word_exact.ps1"
+      },
+      {
+        "from": "desktop/ocr.ps1",
+        "to": "native/ocr.ps1"
+      },
+      {
+        "from": "desktop/vendor/light-ocr",
+        "to": "light-ocr"
+      }
     ],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-    "win": { "target": ["nsis", "zip"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
-    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.productivity" },
-    "linux": { "target": ["AppImage", "deb"], "category": "Office", "maintainer": "PDFPageTools" }
-  }
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "maintainer": "PDFPageTools"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lee2277-t/pdf-page-tools.git"
+  },
+  "license": "MIT"
 }
