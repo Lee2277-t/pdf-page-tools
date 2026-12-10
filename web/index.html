@@ -804,5 +804,11 @@
 <script type="text/plain" data-pt-src="js/engine-docx.js" data-pt-group="docx"></script>
 <script type="text/plain" data-pt-src="js/engine-pptx.js" data-pt-group="pptx"></script>
 
+<!-- 面板层：附件、水印/页码/转方向/拼图、表单字段这些入口只在点开对应面板时才用得到，
+     同样走上面这套占位；app.js 里留着同名入口函数，第一次点才按组装进页面。 -->
+<script type="text/plain" data-pt-src="js/ui-attachments.js" data-pt-group="ui-att"></script>
+<script type="text/plain" data-pt-src="js/ui-pdf-ops.js" data-pt-group="ui-pdfops"></script>
+<script type="text/plain" data-pt-src="js/ui-form.js" data-pt-group="ui-form"></script>
+
 </body>
 </html>

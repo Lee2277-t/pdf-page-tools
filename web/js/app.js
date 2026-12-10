@@ -17,6 +17,11 @@
     files: [], cur: -1, sel: [],          // sel: 选择顺序的页码/序号
     busy: false, lastOutputs: null, zipBase: '拆分结果'
   };
+  /* 按需面板（附件 / 水印 / 页码 / 转方向 / 拼图 / 表单）各自的「上次读到的是哪份」：
+     这些面板的代码在 web/js/ui-*.js，点开才加载。状态放在这个共享对象上，
+     首屏只负责换文件时把它们收起来，和模块读写的是同一个值。 */
+  var UISTATE = { att: null, mark: null, pn: null, rot: null, nup: null, form: null, wmImage: null };
+
   var lastEmitMsg = '';
   var lastManifest = null;
 
@@ -1108,11 +1113,11 @@
     var c = cur(), el = $('#docInfo');
     if (lastChk && lastChk.entry !== c) { lastChk = null; $('#chkBox').hidden = true; }
     if (metaOwner && metaOwner !== c) { metaOwner = null; lastMeta = null; $('#metaBox').hidden = true; }
-    if (lastForm && lastForm.entry !== c) { lastForm = null; $('#formBox').hidden = true; }
-    if (lastMark && lastMark.entry !== c) { lastMark = null; $('#markBox').hidden = true; }
-    if (lastPn && lastPn.entry !== c) { lastPn = null; $('#pnBox').hidden = true; }
-    if (lastRot && lastRot.entry !== c) { lastRot = null; $('#rotBox').hidden = true; }
-    if (lastAtt && lastAtt.entry !== c) { lastAtt = null; $('#attBox').hidden = true; }
+    if (UISTATE.form && UISTATE.form.entry !== c) { UISTATE.form = null; $('#formBox').hidden = true; }
+    if (UISTATE.mark && UISTATE.mark.entry !== c) { UISTATE.mark = null; $('#markBox').hidden = true; }
+    if (UISTATE.pn && UISTATE.pn.entry !== c) { UISTATE.pn = null; $('#pnBox').hidden = true; }
+    if (UISTATE.rot && UISTATE.rot.entry !== c) { UISTATE.rot = null; $('#rotBox').hidden = true; }
+    if (UISTATE.att && UISTATE.att.entry !== c) { UISTATE.att = null; $('#attBox').hidden = true; }
     if (!c) { el.innerHTML = ''; return; }
     if (c.err) { el.innerHTML = '<span class="warn">' + PT.escapeHtml(c.err) + '</span>'; return; }
     if (!c.info) { el.innerHTML = '<span class="muted">正在读取…</span>'; return; }
@@ -1160,7 +1165,6 @@
 
   /* ---------------- 结构体检：分档说清「坏在哪、能不能修」 ---------------- */
   var lastChk = null;
-  var lastAtt = null;
 
   /* 体检看的是磁盘上那份原件，不是解密/修复后的内存副本；原件读不到了才退回内存 */
   async function checkSource(c) {
@@ -1390,165 +1394,7 @@
     lastMeta = null;
   }
 
-  /* ---------------- 内嵌附件：清单只读，点「全部导出」才解出内容 ---------------- */
-
-  async function openAtts() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('内嵌附件只支持 PDF', true);
-    var box = $('#attBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    $('#attSum').textContent = '正在读附件…';
-    $('#attList').innerHTML = '';
-    $('#attRes').hidden = true;
-    $('#attRes').innerHTML = '';
-    $('#btnAttAll').hidden = true;
-    $('#btnAttDel').hidden = true;
-    $('#btnAttDelAll').hidden = true;
-    lastAtt = null;
-    try {
-      var r = await PT.pdf.attachments(c.buf.slice(0));
-      lastAtt = { entry: c, res: r };
-      renderAtts();
-      logNote(c.name, '附件', '读到了', r.count + ' 个 · 可读 ' + r.readable + ' 个',
-        r.readable === r.count ? 'ok' : 'warn');
-    } catch (e) {
-      var msg = (e && e.message) || String(e);
-      $('#attSum').textContent = '';
-      $('#attList').innerHTML = '<li><span class="warn">没能读附件：</span>' + PT.escapeHtml(msg) + '</li>';
-      logNote(c.name, '附件', '读不了', msg, 'warn');
-    }
-  }
-
-  function renderAtts() {
-    var r = lastAtt.res;
-    var extra = [];
-    if (r.sources && r.sources.af) extra.push('/AF 关联 ' + r.sources.af + ' 个');
-    if (r.sources && r.sources.annot) extra.push('页面批注 ' + r.sources.annot + ' 个');
-    $('#attSum').textContent = r.count + ' 个 · 可读 ' + r.readable + ' 个' +
-      (extra.length ? ' · 其中 ' + extra.join('、') : '') +
-      (r.readable < r.count ? ' · 解不出的照实列在下面' : '');
-    var html = [];
-    for (var i = 0; i < r.files.length; i++) {
-      var f = r.files[i];
-      var from = f.source === 'af' ? ' · 来自 /AF 关联' : f.source === 'annot' ? ' · 来自页面批注' : '';
-      html.push('<li><label><input type="checkbox" class="attPick" data-att="' + PT.escapeHtml(f.name) + '"> ' +
-        '<span class="' + (f.ok ? 'ok' : 'warn') + '">' + (f.ok ? '可导出' : '解不出') + '</span> ' +
-        PT.escapeHtml(f.name) + ' · ' + (f.size ? PT.fmtSize(f.size) : '大小未知') +
-        (f.desc ? ' · ' + PT.escapeHtml(f.desc) : '') +
-        (f.alias && f.alias.length ? ' · 别名：' + PT.escapeHtml(f.alias.join('、')) : '') +
-        (from ? '<span class="muted">' + from + '</span>' : '') +
-        (f.ok ? '' : '<br><span class="muted">' + PT.escapeHtml(f.why || '原因不明') + '</span>') + '</label></li>');
-    }
-    if (!r.files.length) html.push('<li><span class="muted">这份没有内嵌附件。</span></li>');
-    $('#attList').innerHTML = html.join('');
-    $('#btnAttAll').hidden = !r.readable;
-    $('#btnAttDel').hidden = !r.files.length;
-    $('#btnAttDelAll').hidden = !r.files.length;
-  }
-
-  async function exportAtts() {
-    if (!lastAtt || !lastAtt.res.readable) return toast('先打开附件面板，且要有能解出的附件', true);
-    var outs = [];
-    lastAtt.res.files.forEach(function (f) {
-      if (f.ok && f.bytes) outs.push({ name: f.safe, data: f.bytes });
-    });
-    if (!outs.length) return toast('没有能解出的附件', true);
-    try {
-      var res = await PT.emitOutputs(outs, PT.stripExt(lastAtt.entry.name) + '_附件');
-      var skipped = lastAtt.res.count - outs.length;
-      toast((res.kind === 'dir' ? '附件已存到输出文件夹' : '附件已开始下载') +
-        '：' + outs.length + ' 个' + (skipped ? '，另有 ' + skipped + ' 个解不出（面板里有原因）' : ''));
-      logNote(lastAtt.entry.name, '附件导出', '导出了 ' + outs.length + ' 个',
-        outs.map(function (x) { return x.name; }).join(' / '), skipped ? 'warn' : 'ok');
-    } catch (e) {
-      failToast(e, '导出失败');
-    }
-  }
-
-  function pickAttNames() {
-    var names = [];
-    $$('#attList .attPick').forEach(function (el) {
-      if (el.checked) names.push(el.getAttribute('data-att'));
-    });
-    return names;
-  }
-
-  function attDelRows(res, all) {
-    var rows = [];
-    rows.push(['怎么删', 'muted', all ? '全部删除' : '按名字：' + res.removed.map(function (x) { return x.name; }).join('、')]);
-    var gone = res.removed.map(function (x) { return x.name + '（' + PT.fmtSize(x.size) + '）'; });
-    rows.push(['删掉了', res.removedCount ? 'ok' : 'warn', res.removedCount
-      ? res.removedCount + ' 个：' + gone.join('、')
-      : '一个也没删（名字没对上任何附件）']);
-    if (res.notFound && res.notFound.length) {
-      rows.push(['没对上', 'warn', res.notFound.join('、') + ' 在这份里找不到，没动']);
-    }
-    if (res.removedCount) {
-      rows.push(['留下的', 'muted', res.kept.length + ' 个' + (res.kept.length
-        ? '：' + res.kept.slice(0, 4).map(function (x) { return x.name; }).join('、') +
-          (res.kept.length > 4 ? ' 等' : '')
-        : '')]);
-      rows.push(['目录回收', 'muted', '整份重扫可达性，删掉了 ' + res.purged + ' 个没人引用的对象' +
-        (res.stranded && res.stranded.length
-          ? '；另有 ' + res.stranded.length + ' 个附件还被别处引用，字节留着：' + res.stranded.join('、')
-          : '')]);
-      if (res.check) {
-        rows.push(['自查', res.check.ok ? 'ok' : 'warn', res.check.ok
-          ? '重开产物：仍是 ' + res.check.pages + ' 页，留下 ' + res.check.kept + ' 个附件，删掉的名字一个也不剩'
-          : res.check.problems.join('；')]);
-      }
-    }
-    return rows;
-  }
-
-  async function runAttDelete(all) {
-    if (!lastAtt) return toast('先点「查看附件」把清单读出来', true);
-    var c = lastAtt.entry;
-    var names = pickAttNames();
-    if (!all && !names.length) return toast('先勾上要删的附件；想全删请点「全部删除」', true);
-    $('#attRes').hidden = false;
-    $('#attRes').innerHTML = '<li><span class="muted">正在删…</span></li>';
-    var res;
-    try {
-      res = await PT.pdf.attachmentsRemove(c.buf.slice(0), { names: names, all: all });
-    } catch (e) {
-      var msg = (e && e.message) || String(e);
-      $('#attRes').innerHTML = '<li><span class="warn">没能删：</span>' + PT.escapeHtml(msg) + '</li>';
-      logNote(c.name, '附件删除', '没动手（已拦下）', msg, 'warn');
-      return toast(msg, true);
-    }
-    if (!res.removedCount) {
-      var rows0 = attDelRows(res, all);
-      $('#attRes').innerHTML = rows0.map(function (r) {
-        return '<li><span class="' + r[1] + '">' + r[0] + '：</span>' + PT.escapeHtml(r[2]) + '</li>';
-      }).join('');
-      logNote(c.name, '附件删除', '一个也没删',
-        (res.notFound && res.notFound.length ? res.notFound.join('、') + ' 没对上' : '这份没有内嵌附件'), 'warn');
-      return toast('名字没对上任何附件，一个字节都没改', true);
-    }
-    var base = PT.stripExt(c.name) + '_附件已删.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], PT.stripExt(c.name) + '_附件已删');
-      var rows = attDelRows(res, all);
-      rows.push(['产物', 'muted', base + '（' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + '）']);
-      $('#attRes').innerHTML = rows.map(function (r) {
-        return '<li><span class="' + r[1] + '">' + r[0] + '：</span>' + PT.escapeHtml(r[2]) + '</li>';
-      }).join('');
-      logNote(c.name, '附件删除', '删掉了 ' + res.removedCount + ' 个',
-        res.removed.map(function (x) { return x.name; }).join('、') +
-        ' · 留下 ' + res.kept.length + ' 个 · 回收 ' + res.purged + ' 个对象' +
-        ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) +
-        ' · 仍是 ' + res.check.pages + ' 页（' + base + '）',
-        res.check && res.check.ok ? 'ok' : 'warn');
-      if (res.check && !res.check.ok) toast('删好了，但自查有出入：' + res.check.problems.join('；'), true);
-      else toast(out.kind === 'dir' ? '删好附件的 PDF 已存到输出文件夹' : '删好附件的 PDF 已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '附件删除', '删好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
+  /* ---------------- 内嵌附件 → web/js/ui-attachments.js（点「查看附件」才加载） ---------------- */
 
   function flatText(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 
@@ -1861,1202 +1707,10 @@
     }
   }
 
-  /* ---------------- 盖水印：往页面上贴一张透明的水印图，正文一个字节不动 ---------------- */
-  var lastMark = null;
-  var wmImage = null;                 // {name, bytes, url}：面板里选中的那张水印图片
-  var WM_POS_CN = { c: '居中', tl: '左上', tr: '右上', bl: '左下', br: '右下' };
-
-  /* 铺满时「放在哪」这一项没有意义（引擎里 pos 只对 single 生效），留着会让人以为它管用 */
-  function syncWmPos() {
-    var picked = document.querySelector('input[name=wmstyle]:checked');
-    $('#wmPos').hidden = !picked || picked.value !== 'single';
-  }
-
-  /* 文字 / 图片两套各有自己的项：字号与颜色只对字有意义，图宽只对图有意义，
-     留着不该管的输入框，用户填了不给结果只会以为功能坏了 */
-  function syncWmKind() {
-    var picked = document.querySelector('input[name=wmkind]:checked');
-    var isImg = !!picked && picked.value === 'image';
-    $('#wmRowText').hidden = isImg;
-    $('#wmRowVary').hidden = isImg;
-    $('#wmSize').hidden = isImg;
-    $('#labWmSize').hidden = isImg;
-    $('#wmWidth').hidden = !isImg;
-    $('#labWmWidth').hidden = !isImg;
-    $('#wmColor').hidden = isImg;
-    $('#btnWmPick').hidden = !isImg;
-    $('#wmImgName').textContent = wmImage
-      ? (wmImage.name + ' · ' + PT.fmtSize(wmImage.bytes.length))
-      : (isImg ? '还没选，点左边「选图片…」' : '没选图片');
-    $('#wmThumb').hidden = !(isImg && wmImage);
-  }
-
-  async function wmPickFile(f) {
-    if (!f) return;
-    if (!/^image\//.test(f.type || '')) return toast('水印图片要选 PNG / JPG 这类图片文件', true);
-    if (f.size > 20 * 1024 * 1024) return toast('水印图片超过 20 MB 了，换一张小一点的', true);
-    var u8;
-    try { u8 = new Uint8Array(await f.arrayBuffer()); } catch (e) {
-      return toast('这张图片读不出来：' + ((e && e.message) || String(e)), true);
-    }
-    if (wmImage && wmImage.url) URL.revokeObjectURL(wmImage.url);
-    wmImage = { name: f.name, bytes: u8, url: URL.createObjectURL(f) };
-    $('#wmThumb').removeAttribute('src');
-    $('#wmThumb').src = wmImage.url;
-    syncWmKind();
-    toast('水印图片：' + f.name + '（' + PT.fmtSize(u8.length) + '）');
-  }
-
-  function openMarkBox() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('盖水印只支持 PDF', true);
-    var box = $('#markBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    $('#markSum').textContent = '填上水印上的字，点「生成带水印的副本」';
-    $('#markList').innerHTML = '';
-    $('#wmText').value = '';
-    $('#wmPages').value = '';
-    $('#wmWidth').value = '';
-    $('#wmImage').value = '';
-    if (wmImage && wmImage.url) URL.revokeObjectURL(wmImage.url);
-    wmImage = null;
-    $('#wmThumb').hidden = true;
-    $('#wmThumb').removeAttribute('src');
-    var back2text = document.querySelector('input[name=wmkind][value=text]');
-    if (back2text) back2text.checked = true;   // 图随面板一起清掉了，类型也得跟着回到「文字」
-    var back2fore = document.querySelector('input[name=wmlayer][value=fore]');
-    if (back2fore) back2fore.checked = true;   // 层也回默认：上一次选了「垫在下面」不该带到下一份
-    lastMark = null;
-    syncWmKind();
-    syncWmPos();
-  }
-
-  /* 这几项留空＝用引擎的默认值。填了就得在范围内：字号填成 400 会变成「每页都放不下」，
-     看着像功能没生效，其实是填错了，当场拦下比事后猜划算。 */
-  function wmNum(sel, label, lo, hi) {
-    var raw = String($(sel).value || '').trim();
-    if (!raw) return null;
-    var n = Number(raw);
-    if (isNaN(n) || n < lo || n > hi) throw new Error('「' + label + '」只能填 ' + lo + ' 到 ' + hi + ' 之间的数（留空就用默认）');
-    return n;
-  }
-
-  function wmOpts(total) {
-    var picked = document.querySelector('input[name=wmstyle]:checked');
-    var kindP = document.querySelector('input[name=wmkind]:checked');
-    var layerP = document.querySelector('input[name=wmlayer]:checked');
-    var o = {
-      kind: kindP ? kindP.value : 'text',
-      text: $('#wmText').value || '',
-      style: picked ? picked.value : 'tile',
-      pos: $('#wmPos').value,
-      layer: layerP ? layerP.value : 'fore',
-      color: String($('#wmColor').value || '120,120,120').split(',').map(Number)
-    };
-    if (o.kind === 'image') {
-      if (!wmImage) throw new Error('选了「图片」水印，得先点「选图片…」挑一张');
-      o.image = wmImage.bytes;
-      o.imageName = wmImage.name;
-      o.text = '';                    // 图片模式不带字，别让报数里混进一句没画上去的话
-      var wd = wmNum('#wmWidth', '图宽', 4, 1200);
-      if (wd !== null) o.width = wd;
-    } else {
-      var size = wmNum('#wmSize', '字号', 4, 600);
-      if (size !== null) o.size = size;
-    }
-    var angle = wmNum('#wmAngle', '斜度', -360, 360);
-    if (angle !== null) o.angle = angle;
-    var op = wmNum('#wmOpacity', '不透明度', 0.02, 1);
-    if (op !== null) o.opacity = op;
-    var gap = wmNum('#wmGap', '铺满时间距', 0, 600);
-    if (gap !== null) o.gap = gap;
-    var mg = wmNum('#wmMargin', '离边', 0, 300);
-    if (mg !== null) o.margin = mg;
-    var txt = String($('#wmPages').value || '').trim();
-    o.pages = txt ? PT.parsePageSpec(txt, total) : 'all';
-    return o;
-  }
-
-  function markFail(e) {
-    var msg = (e && e.message) || String(e);
-    $('#markSum').textContent = '';
-    $('#markList').innerHTML = '<li><span class="warn">没能盖上水印：</span>' + PT.escapeHtml(msg) + '</li>';
-    if (msg.indexOf('口令') >= 0) {
-      $('#markList').innerHTML += '<li><span class="muted">带口令的件先回到拆分页解锁，再来盖水印。</span></li>';
-    }
-    var c = cur();
-    if (c) logNote(c.name, '盖水印', '没动手（已拦下）', msg, 'warn');
-  }
-
-  /* 面板逐页一行：盖了几块、哪页没盖、为什么没盖，引擎报什么就写什么 */
-  function markRows(res) {
-    var m = res.mark, r1 = function (n) { return Math.round(n * 10) / 10; };
-    var isImg = m.kind === 'image';
-    var rows = [];
-    rows.push([isImg ? '水印图' : '水印', 'muted', '「' + m.label + '」· ' +
-      (m.style === 'single' ? '只盖一块（' + (WM_POS_CN[m.pos] || m.pos) + '）' : '整页斜着铺满') +
-      (m.layer === 'back' ? ' · 垫在正文下面' : ' · 压在正文上面') +
-      (isImg ? ' · 宽 ' + r1(m.widthPt) + ' 磅 · 原图 ' + m.srcW + '×' + m.srcH + ' 像素'
-             : ' · 字号 ' + r1(m.size) + ' 磅 · 颜色 rgb(' + m.color.join(',') + ')') +
-      ' · 斜 ' + r1(m.angle) + ' 度 · 不透明度 ' + r1(m.opacity)]);
-    if (m.stripW) {
-      rows.push([isImg ? '一张水印占' : '一条水印占', 'muted', r1(m.stripW) + ' × ' + r1(m.stripH) + ' 磅' +
-        (isImg ? '（按页面上显示出来的方向量，已含斜出去的外框）· 烘成 ' + m.pxW + '×' + m.pxH + ' 像素、' + m.pngKb + ' KB'
-               : '（按页面上显示出来的方向量，含字外面的留白）') +
-        ' · 整份新嵌 ' + m.imageObjects + ' 张图（' +
-        (m.vary && m.vary.on ? '每页一张，共 ' + m.vary.unique + ' 种写法' : '每种页面转向各一张') + '）']);
-    }
-    /* 逐页变化要把「第 1 页印的是什么、最后一页印的是什么」摊开说，不然用户没法确认页码真的跟着走了 */
-    if (m.vary && m.vary.on) {
-      var tx = m.perPage.filter(function (x) { return x.text; });
-      var head = tx.length ? tx[0].text : '';
-      var tail = tx.length ? tx[tx.length - 1].text : '';
-      rows.push(['按页变化', 'ok', '模板「' + m.vary.template + '」· 共 ' + m.vary.unique + ' 种写法' +
-        (tx.length ? ' · 第 ' + tx[0].page + ' 页印「' + head + '」、第 ' + tx[tx.length - 1].page + ' 页印「' + tail + '」' : '') +
-        ' · 每页各烘一张图，页数多时文件会比整份一张大']);
-    }
-    m.perPage.forEach(function (x) {
-      rows.push(['第 ' + x.page + ' 页' + (x.tiles ? '' : '没盖'), x.tiles ? 'ok' : 'warn',
-        x.tiles ? (x.tiles + ' 块') : (x.why || '这一页没盖')]);
-    });
-    m.skipped.forEach(function (x) {
-      rows.push(['第 ' + x.page + ' 页', 'muted', x.why || '这页没勾，没盖']);
-    });
-    if (m.check) {
-      rows.push(['产物自查', m.check.missed ? 'warn' : 'ok', m.check.missed
-        ? (m.check.missed + ' 页盖完翻回去没找到水印那张图，请核对')
-        : ('产物重读过 ' + m.check.pages + ' 页，盖过的页都找到了水印那张图')]);
-    }
-    rows.push(['正文', 'muted', '一个字没改（水印是另贴上去的一张透明图' +
-      (m.layer === 'back' ? '，而且垫在正文下面，连字都没挡' : '') + '）· 原有图片也没动 · 仍是 ' + res.pages + ' 页']);
-    return rows;
-  }
-
-  function paintMark(res, base) {
-    var m = res.mark;
-    var dirty = (m.layer === 'back' ? ' · 垫在正文下面（不挡字）' : '') +
-      (m.tooBig ? ' · ' + m.tooBig + ' 页放不下没盖' : '') +
-      (m.vary && m.vary.on ? ' · 按页变化 ' + m.vary.unique + ' 种写法' : '') +
-      (m.skipped.length ? ' · ' + m.skipped.length + ' 页没勾着，没动' : '') +
-      (m.check && m.check.missed ? ' · 自查有 ' + m.check.missed + ' 页没查到，见下面' : '');
-    $('#markSum').innerHTML = '<span class="' + (m.placed ? 'ok' : 'warn') + '">' + (m.placed ? '盖好了' : '一块也没盖上') +
-      '</span><span class="muted"> · 贴了 ' + m.placed + ' 块 · 铺满 ' + m.marked + ' 页' + dirty + '</span>';
-    var rows = markRows(res);
-    rows.push(['产物', 'muted', base + '（' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + '）']);
-    $('#markList').innerHTML = rows.map(function (r) {
-      return '<li><span class="' + r[1] + '">' + r[0] + '：</span>' + PT.escapeHtml(r[2]) + '</li>';
-    }).join('');
-  }
-
-  function logMarkTrail(c, res, base) {
-    var m = res.mark;
-    m.perPage.forEach(function (x) {
-      if (!x.tiles) logNote(c.name, '盖水印', '第 ' + x.page + ' 页没盖', x.why || '放不下这么大的水印', 'warn');
-    });
-    m.skipped.forEach(function (x) {
-      logNote(c.name, '盖水印', '第 ' + x.page + ' 页没动', x.why || '这页没勾，没盖', 'muted');
-    });
-    if (m.check && m.check.missed) {
-      logNote(c.name, '盖水印', '自查有出入', m.check.missed + ' 页盖完翻回去没找到水印那张图', 'warn');
-    }
-    logNote(c.name, '盖水印', m.placed ? '贴了 ' + m.placed + ' 块（铺满 ' + m.marked + ' 页）' : '一块也没贴',
-      '「' + m.label + '」· ' + (m.style === 'single' ? '只盖一块（' + (WM_POS_CN[m.pos] || m.pos) + '）' : '整页铺满') +
-      (m.layer === 'back' ? '（垫在正文下面）' : '') +
-      ' · ' + (m.kind === 'image'
-        ? '图宽 ' + Math.round(m.widthPt) + ' 磅（原图 ' + m.srcW + '×' + m.srcH + ' 像素）'
-        : '字号 ' + Math.round(m.size) + ' 磅') +
-      ' · 斜 ' + Math.round(m.angle) + ' 度 · 不透明度 ' + m.opacity +
-      ' · ' + (m.kind === 'image' ? '一张占 ' : '一条占 ') + Math.round(m.stripW) + '×' + Math.round(m.stripH) + ' 磅 · 新嵌 ' + m.imageObjects + ' 张图' +
-      (m.vary && m.vary.on ? '（按页变化，' + m.vary.unique + ' 种写法）' : '') +
-      (m.tooBig ? ' · ' + m.tooBig + ' 页放不下没盖' : '') +
-      (m.skipped.length ? ' · ' + m.skipped.length + ' 页没勾' : '') +
-      ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + ' · 仍是 ' + res.pages + ' 页 · 正文没改（' + base + '）',
-      m.placed ? 'ok' : 'warn');
-  }
-
-  async function runWatermark() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('盖水印只支持 PDF', true);
-    var total = c.info && c.info.count ? c.info.count : 0;
-    var opts;
-    try { opts = wmOpts(total); } catch (e) { return markFail(e); }
-    $('#markSum').textContent = '正在盖水印…';
-    $('#markList').innerHTML = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return markFail(e); }
-    var res;
-    try {
-      res = await PT.pdf.watermark(src, opts);
-    } catch (e) {
-      return markFail(e);
-    }
-    var base = PT.stripExt(c.name) + '_已盖水印.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], PT.stripExt(c.name) + '_已盖水印');
-      lastMark = { entry: c, res: res, at: new Date().toLocaleString() };
-      paintMark(res, base);
-      logMarkTrail(c, res, base);
-      if (!res.mark.placed) toast('一页都没盖上（每页都放不下这么大的水印），把字号改小一点再来', true);
-      else if (res.mark.tooBig) toast('盖好了，但有 ' + res.mark.tooBig + ' 页放不下这么大的水印、保持原样', true);
-      else toast(out.kind === 'dir' ? '带水印的 PDF 已存到输出文件夹' : '带水印的 PDF 已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '盖水印', '盖好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  /* ---------------- 加页码：真文字（可选中、可搜索），原内容流一个字节不动 ---------------- */
-  var lastPn = null;
-  var PN_POS_CN = { bc: '底部居中', bl: '左下角', br: '右下角', tc: '顶部居中', tl: '左上角', tr: '右上角' };
-
-  function pnNum(sel, label, lo, hi) {
-    var v = String($(sel).value || '').trim();
-    if (!v) return null;
-    var n = Number(v);
-    if (!isFinite(n) || n < lo || n > hi) throw new Error('「' + label + '」只能填 ' + lo + ' 到 ' + hi + ' 之间的数（留空就用默认）');
-    return n;
-  }
-
-  function pnOpts(total) {
-    var o = {};
-    var fmt = String($('#pnFormat').value || '').trim();
-    if (fmt) {
-      if (!/\{n\}|\{total\}/.test(fmt)) throw new Error('页码格式里要有 {n}（这一页的页码）或 {total}（总页数）');
-      if (!/^[\x20-\x7e]*$/.test(fmt)) throw new Error('页码格式只收英文和数字（用的是内置 Helvetica 字体），中文请改用「盖水印」');
-      o.format = fmt;
-    }
-    o.position = $('#pnPos').value || 'bc';
-    var size = pnNum('#pnSize', '字号', 6, 36); if (size !== null) o.size = size;
-    var mg = pnNum('#pnMargin', '离边', 0, 300); if (mg !== null) o.margin = mg;
-    var st = pnNum('#pnStart', '起始页码', 0, 999999); if (st !== null) o.start = Math.round(st);
-    o.color = String($('#pnColor').value || '0.35,0.35,0.35').split(',').map(Number);
-    o.labels = $('#pnLabels').checked;
-    var txt = String($('#pnPages').value || '').trim();
-    if (!txt) { o.pages = 'all'; return o; }
-    o.pages = pageList(txt, total);
-    return o;
-  }
-
-  function pnFail(e) {
-    var msg = (e && e.message) || String(e);
-    var c = cur();
-    $('#pnSum').textContent = '';
-    $('#pnList').innerHTML = '<li><span class="warn">没能加上页码：</span>' + PT.escapeHtml(msg) + '</li>';
-    if (c) logNote(c.name, '加页码', '没动手（已拦下）', msg, 'warn');
-    toast(msg, true);
-  }
-
-  function openPnBox() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('加页码只支持 PDF', true);
-    var box = $('#pnBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    lastRot = null; $('#rotBox').hidden = true;
-    $('#pnSum').textContent = '填好页码格式和位置，点「生成加好页码的副本」';
-    $('#pnList').innerHTML = '';
-    $('#pnFormat').value = '';
-    $('#pnPos').value = 'bc';
-    $('#pnSize').value = '';
-    $('#pnMargin').value = '';
-    $('#pnStart').value = '';
-    $('#pnColor').value = '0.35,0.35,0.35';
-    $('#pnPages').value = '';
-    $('#pnLabels').checked = true;
-    lastPn = null;
-  }
-
-  function pnRows(res) {
-    var rows = [];
-    rows.push(['页码格式', 'muted', res.format + ' · ' + (PN_POS_CN[res.position] || res.position) +
-      ' · 字号 ' + res.size + ' 磅 · 离边 ' + res.margin + ' 磅 · 起始 ' + res.start]);
-    if (res.ignored && res.ignored.length) {
-      rows.push(['页码写超了范围', 'warn', res.ignored.join('、') + ' 在这份里不存在，已忽略']);
-    }
-    res.skipped.forEach(function (x) { rows.push(['第 ' + x.page + ' 页没加', 'warn', x.why]); });
-    if (res.check) {
-      rows.push(['自查', res.check.bad ? 'warn' : 'ok', res.check.bad
-        ? res.check.badPages.join('、') + ' 页翻回去没查到页码'
-        : '逐页重读产物，' + res.check.pages + ' 页的页码内容与写进去的一致']);
-    }
-    if (res.labels) {
-      rows.push(['页码标签', res.labels.written ? 'ok' : 'muted', res.labels.written
-        ? '写了 ' + res.labels.count + ' 页（' + res.labels.first + '～' + res.labels.last + '），阅读器页码栏跟纸面对上了'
-        : (res.labels.why || '没写')]);
-      if (res.check && res.check.labels) {
-        rows.push(['标签自查', res.check.labels.ok ? 'ok' : 'warn', res.check.labels.ok
-          ? '翻回去读标签：首 ' + res.check.labels.first + ' / 末 ' + res.check.labels.last
-          : '标签回读对不上（首 ' + res.check.labels.first + ' / 末 ' + res.check.labels.last + '）']);
-      }
-    }
-    rows.push(['字体', 'muted', '内置 Helvetica，不用嵌字体（所以格式只收英文数字）']);
-    return rows;
-  }
-
-  function paintPn(res, base) {
-    var dirty = (res.skipped.length ? ' · ' + res.skipped.length + ' 页放不下没加' : '') +
-      (res.check && res.check.bad ? ' · 自查有 ' + res.check.bad + ' 页没查到' : '') +
-      (res.labels && res.labels.written ? ' · 页码标签也写了' : '');
-    $('#pnSum').innerHTML = '<span class="' + (res.drawn ? 'ok' : 'warn') + '">' + (res.drawn ? '加好了' : '一页也没加上') +
-      '</span><span class="muted"> · ' + res.drawn + ' 页' + (res.drawn ? ' · 编号 ' + res.start + ' 到 ' + res.last : '') + dirty + '</span>';
-    var rows = pnRows(res);
-    rows.push(['产物', 'muted', base + '（' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + '）']);
-    $('#pnList').innerHTML = rows.map(function (r) {
-      return '<li><span class="' + r[1] + '">' + r[0] + '：</span>' + PT.escapeHtml(r[2]) + '</li>';
-    }).join('');
-  }
-
-  function logPnTrail(c, res, base) {
-    res.skipped.forEach(function (x) {
-      logNote(c.name, '加页码', '第 ' + x.page + ' 页没加', x.why || '页面放不下', 'warn');
-    });
-    if (res.ignored && res.ignored.length) {
-      logNote(c.name, '加页码', '页码写超了范围', res.ignored.join('、') + ' 在这份里不存在，已忽略', 'warn');
-    }
-    if (res.check && res.check.bad) {
-      logNote(c.name, '加页码', '自查有出入', res.check.bad + ' 页翻回去没查到页码（第 ' + res.check.badPages.join('、') + ' 页）', 'warn');
-    }
-    if (res.labels) {
-      if (res.labels.written) {
-        logNote(c.name, '加页码', '页码标签也写了',
-          res.labels.count + ' 页（' + res.labels.first + '～' + res.labels.last + '），阅读器页码栏跟纸面走', 'ok');
-      } else if (res.labels.why) {
-        logNote(c.name, '加页码', '页码标签没写', res.labels.why);
-      }
-    }
-    logNote(c.name, '加页码', res.drawn ? '加了 ' + res.drawn + ' 个页码' : '一页也没加',
-      '「' + res.format + '」· ' + (PN_POS_CN[res.position] || res.position) + ' · 字号 ' + res.size + ' 磅 · 离边 ' + res.margin + ' 磅' +
-      (res.drawn ? ' · 编号 ' + res.start + ' 到 ' + res.last : '') +
-      (res.skipped.length ? ' · ' + res.skipped.length + ' 页没加' : '') +
-      ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + ' · 仍是 ' + res.total + ' 页 · 正文没改（' + base + '）',
-      res.drawn ? 'ok' : 'warn');
-  }
-
-  async function runPagenum() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('加页码只支持 PDF', true);
-    var total = c.info && c.info.count ? c.info.count : 0;
-    var opts;
-    try { opts = pnOpts(total); } catch (e) { return pnFail(e); }
-    $('#pnSum').textContent = '正在加页码…';
-    $('#pnList').innerHTML = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return pnFail(e); }
-    var res;
-    try {
-      res = await PT.pdf.pageNumbers(src, opts);
-    } catch (e) {
-      return pnFail(e);
-    }
-    var base = PT.stripExt(c.name) + '_已加页码.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], PT.stripExt(c.name) + '_已加页码');
-      lastPn = { entry: c, res: res, at: new Date().toLocaleString() };
-      paintPn(res, base);
-      logPnTrail(c, res, base);
-      if (!res.drawn) toast('一页也没加上，页面太小，把字号或离边改小一点再来', true);
-      else if (res.skipped.length) toast('加好了，但有 ' + res.skipped.length + ' 页放不下、保持原样', true);
-      else toast(out.kind === 'dir' ? '加了页码的 PDF 已存到输出文件夹' : '加了页码的 PDF 已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '加页码', '加好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  /* ---------------- 转方向：只改每页的 /Rotate，正文 / 批注 / 书签一个字节不动 ---------------- */
-  var lastRot = null;
-  var ROT_MODE_CN = { add: '在当前方向上再转', set: '直接设为' };
-
-  function rotOpts(total) {
-    var o = {};
-    o.angle = Number($('#rotAngle').value) || 0;
-    o.mode = $('#rotMode').value === 'set' ? 'set' : 'add';
-    if (o.mode === 'add' && (((o.angle % 360) + 360) % 360) === 0) {
-      throw new Error('「在当前方向上再转 0°」等于没转；要把方向清零，请把「怎么算」改成「直接设为」。');
-    }
-    var txt = String($('#rotPages').value || '').trim();
-    if (!txt) { o.pages = 'all'; return o; }
-    o.pages = pageList(txt, total);
-    return o;
-  }
-
-  function rotFail(e) {
-    var msg = (e && e.message) || String(e);
-    var c = cur();
-    $('#rotSum').textContent = '';
-    $('#rotList').innerHTML = '<li><span class="warn">没能转好：</span>' + PT.escapeHtml(msg) + '</li>';
-    if (c) logNote(c.name, '转方向', '没动手（已拦下）', msg, 'warn');
-    toast(msg, true);
-  }
-
-  function openRotBox() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('转方向只支持 PDF', true);
-    var box = $('#rotBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    lastPn = null; $('#pnBox').hidden = true;
-    $('#rotSum').textContent = '选好转多少、转哪几页，点「生成转好方向的副本」';
-    $('#rotList').innerHTML = '';
-    $('#rotAngle').value = '90';
-    $('#rotMode').value = 'add';
-    $('#rotPages').value = '';
-    lastRot = null;
-  }
-
-  function rotRows(res) {
-    var rows = [];
-    rows.push(['怎么转', 'muted', ROT_MODE_CN[res.mode] + ' ' + res.angle + '°']);
-    rows.push(['动了哪些页', 'muted', '这一份 ' + res.total + ' 页，选了 ' + res.selected + ' 页，转了 ' + res.changed + ' 页' +
-      (res.unchanged ? '；' + res.unchanged + ' 页本来就是这个方向，没动' : '')]);
-    if (res.ignored && res.ignored.length) {
-      rows.push(['页码写超了范围', 'warn', res.ignored.join('、') + ' 在这份里不存在，已忽略']);
-    }
-    if (res.check) {
-      var bad = res.check.rotBad || res.check.contentBad;
-      var why = [];
-      if (res.check.rotBad) why.push(res.check.rotBad + ' 页转向对不上（第 ' + res.check.rotBadPages.join('、') + ' 页）');
-      if (res.check.contentBad) why.push(res.check.contentBad + ' 页正文变了（第 ' + res.check.contentBadPages.join('、') + ' 页）');
-      rows.push(['自查', bad ? 'warn' : 'ok', bad
-        ? why.join('；')
-        : '逐页重读产物：' + res.check.pages + ' 页的转向与写进去的一致，每页正文指纹与原件相同']);
-    }
-    rows.push(['正文', 'muted', '只改了每页的方向标记，内容流原样保留']);
-    return rows;
-  }
-
-  function paintRot(res, base) {
-    var bad = res.check && (res.check.rotBad || res.check.contentBad);
-    $('#rotSum').innerHTML = '<span class="' + (bad ? 'warn' : 'ok') + '">' + (bad ? '转了但自查有出入' : '转好了') +
-      '</span><span class="muted"> · ' + res.changed + ' 页（' + ROT_MODE_CN[res.mode] + ' ' + res.angle + '°）' +
-      (res.unchanged ? ' · ' + res.unchanged + ' 页本来就是这个方向' : '') + '</span>';
-    var rows = rotRows(res);
-    rows.push(['产物', 'muted', base + '（' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + '）']);
-    $('#rotList').innerHTML = rows.map(function (r) {
-      return '<li><span class="' + r[1] + '">' + r[0] + '：</span>' + PT.escapeHtml(r[2]) + '</li>';
-    }).join('');
-  }
-
-  function logRotTrail(c, res, base) {
-    if (res.ignored && res.ignored.length) {
-      logNote(c.name, '转方向', '页码写超了范围', res.ignored.join('、') + ' 在这份里不存在，已忽略', 'warn');
-    }
-    if (res.check && (res.check.rotBad || res.check.contentBad)) {
-      logNote(c.name, '转方向', '自查有出入',
-        (res.check.rotBad ? res.check.rotBad + ' 页转向对不上' : '') +
-        (res.check.contentBad ? ' · ' + res.check.contentBad + ' 页正文变了' : ''), 'warn');
-    }
-    logNote(c.name, '转方向', '转了 ' + res.changed + ' 页',
-      ROT_MODE_CN[res.mode] + ' ' + res.angle + '°' +
-      (res.unchanged ? ' · ' + res.unchanged + ' 页本来就是这个方向' : '') +
-      ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) +
-      ' · 仍是 ' + res.total + ' 页 · 正文没改（' + base + '）',
-      res.check && (res.check.rotBad || res.check.contentBad) ? 'warn' : 'ok');
-  }
-
-  async function runRotate() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('转方向只支持 PDF', true);
-    var total = c.info && c.info.count ? c.info.count : 0;
-    var opts;
-    try { opts = rotOpts(total); } catch (e) { return rotFail(e); }
-    $('#rotSum').textContent = '正在转…';
-    $('#rotList').innerHTML = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return rotFail(e); }
-    var res;
-    try {
-      res = await PT.pdf.rotatePages(src, opts);
-    } catch (e) {
-      return rotFail(e);
-    }
-    var base = PT.stripExt(c.name) + '_已旋转.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], PT.stripExt(c.name) + '_已旋转');
-      lastRot = { entry: c, res: res, at: new Date().toLocaleString() };
-      paintRot(res, base);
-      logRotTrail(c, res, base);
-      if (res.ignored && res.ignored.length) toast('转好了，但填的几个页码不在这份里、已忽略', true);
-      else toast(out.kind === 'dir' ? '转好方向的 PDF 已存到输出文件夹' : '转好方向的 PDF 已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '转方向', '转好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  /* ---------------- 拼图（几合 1）：每格一页、等比缩放、按 /Rotate 转正；正文一个字节都不改 ---------------- */
-  var lastNup = null;
-  var NUP_SHEET_CN = { source: '跟原件一样大', a3: 'A3', a4: 'A4', a5: 'A5', b4: 'B4', letter: 'Letter', legal: 'Legal', tabloid: 'Tabloid', custom: '自己填的' };
-
-  function nupNum(sel, label, lo, hi) {
-    var v = String($(sel).value || '').trim();
-    if (!v) return null;
-    var n = Number(v);
-    if (!isFinite(n)) throw new Error(label + '得是个数（现在是 ' + v + '）');
-    if (n < lo || n > hi) throw new Error(label + '只能在 ' + lo + '～' + hi + ' 之间（现在是 ' + v + '）');
-    return n;
-  }
-
-  function nupOpts(total) {
-    var o = {};
-    var r = nupNum('#nupRows', '每列几张（行）', 1, 12); if (r !== null) o.rows = r;
-    var c = nupNum('#nupCols', '每行几张（列）', 1, 12); if (c !== null) o.cols = c;
-    var ord = document.querySelector('input[name=nuporder]:checked');
-    o.order = ord ? ord.value : 'row';
-    if ($('#nupBooklet').checked) o.booklet = true;
-    if ($('#nupUniform').checked) o.uniform = true;
-    o.annots = $('#nupAnnots').checked;
-    o.flat = $('#nupFlat').checked;
-    o.outline = $('#nupOutline').checked;
-    if (o.outline && $('#nupOutlineSrc').checked) o.outlineSource = true;
-    o.pageNum = $('#nupPageNum').checked;
-    var sk = $('#nupSheet').value;
-    if (sk === 'custom') {
-      var w = nupNum('#nupW', '纸宽', 8, 4000), h = nupNum('#nupH', '纸高', 8, 4000);
-      if (w === null || h === null) throw new Error('选了「自己填」，纸的宽和高都得填上（单位是磅）');
-      o.sheet = [w, h];
-    } else if (sk) o.sheet = sk;
-    o.orient = $('#nupLand').checked ? 'l' : 'p';
-    var mg = nupNum('#nupMargin', '边距', 0, 300); if (mg !== null) o.margin = mg;
-    var gp = nupNum('#nupGap', '格距', 0, 400); if (gp !== null) o.gap = gp;
-    o.border = $('#nupBorder').checked;
-    var txt = String($('#nupPages').value || '').trim();
-    if (!txt) { o.pages = 'all'; return o; }
-    o.pages = pageList(txt, total);
-    return o;
-  }
-
-  function nupFail(e) {
-    var msg = (e && e.message) || String(e);
-    var c = cur();
-    $('#nupSum').textContent = '';
-    $('#nupList').innerHTML = '<li><span class="warn">没能拼好：</span>' + PT.escapeHtml(msg) + '</li>';
-    if (c) logNote(c.name, '拼图', '没动手（已拦下）', msg, 'warn');
-    toast(msg, true);
-  }
-
-  function openNupBox() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('拼图只支持 PDF', true);
-    var box = $('#nupBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    $('#nupSum').textContent = '填好每行几张、每列几张，点「生成拼好的副本」';
-    $('#nupList').innerHTML = '';
-    $('#nupPages').value = '';
-    $('#nupBooklet').checked = false;
-    $('#nupUniform').checked = false;
-    $('#nupAnnots').checked = true;
-    $('#nupFlat').checked = true;
-    $('#nupOutline').checked = true;
-    $('#nupOutlineSrc').checked = false;
-    $('#nupPageNum').checked = false;
-    $('#nupCapOn').checked = false;
-    $('#nupCapMB').value = '5';
-    syncNupBooklet();
-    syncNupOutline();
-    lastNup = null;
-  }
-
-  /* 小册子只有「一行两格」这一种摆法（一道折缝折出来一页才正好是一格），
-     所以勾上以后行列与排列方式锁死、纸默认横过来，界面不许留着用户原来填的 2 行 1 列装没事 */
-  function syncNupBooklet() {
-    var bk = $('#nupBooklet').checked;
-    $('#nupRows').disabled = $('#nupCols').disabled = bk;
-    $$('input[name=nuporder]').forEach(function (r) { r.disabled = bk; });
-    if (bk) {
-      $('#nupRows').value = '1';
-      $('#nupCols').value = '2';
-      $('#nupLand').checked = true;
-      $('#nupBookletNote').textContent = '已固定 1 行 2 列 · 纸横过来放（想竖着排就自己取消「纸横过来放」）· 页数凑不满一张纸的正反两面就补白页';
-    } else {
-      $('#nupRows').value = '';
-      $('#nupCols').value = '';
-      $('#nupBookletNote').textContent = '勾上就固定一张纸正反各摆 2 页，页序按折完以后的读序重排，凑不满的尾巴补白页';
-    }
-  }
-
-  /* 书签目录总开关关了就没什么可「沿用」，把子选项一起锁上；重新勾上时保留原来的选择 */
-  function syncNupOutline() {
-    $('#nupOutlineSrc').disabled = !$('#nupOutline').checked;
-  }
-
-  function paintNup(res, base) {
-    var n = res.nup, c = cur();
-    var bk = n.booklet || null;
-    var r1 = function (v) { return Math.round(v * 10) / 10; };
-    var line = n.rows + ' 行 × ' + n.cols + ' 列（一张摆 ' + n.per + ' 页）· 纸 ' +
-      (NUP_SHEET_CN[n.sheetName] || n.sheetName) + ' ' + r1(n.sheet[0]) + '×' + r1(n.sheet[1]) + ' 磅' +
-      (n.sheet[0] > n.sheet[1] ? '（横放）' : '') + ' · 边距 ' + n.margin + ' · 格距 ' + n.gap +
-      (n.border ? ' · 每格描边' : '') + (n.uniform ? ' · 整张纸统一缩放' : '') +
-      (bk ? '' : ' · ' + (n.order === 'col' ? '先竖着填满一列' : '先横着填满一行')) +
-      ' · 每格 ' + r1(n.cell[0]) + '×' + r1(n.cell[1]) + ' 磅';
-    var scale = '缩放从 ' + n.minScale + ' 到 ' + n.maxScale +
-      (n.tiny ? '（有 ' + n.tiny + ' 格缩到不足四分之一，字会很细）' : '');
-    $('#nupSum').textContent = bk
-      ? n.pagesIn + ' 页配成 ' + bk.faces + ' 面（' + Math.ceil(bk.faces / 2) + ' 张纸的正反两面）' +
-        (bk.blanks ? '，补了 ' + bk.blanks + ' 格空白' : '')
-      : n.placed + ' 页拼成 ' + n.sheets + ' 张' + (n.empty ? '，末张空着 ' + n.empty + ' 格' : '');
-    var rows = bk
-      ? (bk.grid || []).map(function (g, gi) {
-          var ps = n.perSheet[gi] || {};
-          return '<li><span>第 ' + (gi + 1) + ' 面</span><span class="muted">第 ' + (Math.floor(gi / 2) + 1) + ' 张纸' +
-            (gi % 2 ? '反面' : '正面') + '：左格' + (g[0] ? '原第 ' + g[0] + ' 页' : '空白') +
-            ' · 右格' + (g[1] ? '原第 ' + g[1] + ' 页' : '空白') +
-            (ps.scales ? ' · 缩放 ' + ps.scales : '') + '</span></li>';
-        }).join('')
-      : (n.perSheet || []).map(function (s) {
-          return '<li><span>第 ' + s.sheet + ' 张</span><span class="muted">放了原第 ' + s.pages + ' 页（' + s.filled +
-            ' 格有页）· 各格缩放 ' + s.scales + '</span></li>';
-        }).join('');
-    var bad = n.check && n.check.mismatch && n.check.mismatch.length
-      ? '<li><span class="warn">自查有出入：</span>' + PT.escapeHtml(n.check.mismatch.join('，')) + '</li>' : '';
-    var an = n.annots || null;
-    var annotsTxt = '';
-    if (an) {
-      if (!an.on) {
-        annotsTxt = '批注和链接没搬（按你的选择）';
-      } else if (!an.carried && !an.widgets) {
-        annotsTxt = '原件没有可搬的批注';
-      } else {
-        annotsTxt = '批注搬了 ' + an.carried + ' 条';
-        if (an.links) {
-          annotsTxt += '（链接 ' + an.links + ' 条' +
-            (an.linksMapped ? '，' + an.linksMapped + ' 条跳到目标页所在的那张纸' : '') +
-            (an.linksDropped ? '，' + an.linksDropped + ' 条的目标页没拼进来、留成死链' : '') + '）';
-        }
-        if (an.widgets) annotsTxt += ' · 表单控件 ' + an.widgets + ' 个不搬成活控件（拼完填不了）';
-        if (an.popups) annotsTxt += ' · 弹窗 ' + an.popups + ' 个不带';
-        if (an.replies) annotsTxt += ' · ' + an.replies + ' 条回复不再跟原批注串在一起';
-      }
-    }
-    /* 控件的值是否印到纸上：这是「屏幕上看得见、打出来没有」的唯一一句实话，有一句就得说一句 */
-    var fl = n.flat || null;
-    var flatTxt = '';
-    if (fl && fl.widgets) {
-      if (!fl.on) flatTxt = '控件上填的值没印到纸上（' + fl.widgets + ' 个控件，拼完在纸上看不到）';
-      else if (!fl.drawn) flatTxt = fl.widgets + ' 个控件都没有外观流，值印不出来（原件里就没存画好的样子）';
-      else {
-        flatTxt = '控件上填的值已印到纸面 ' + fl.drawn + ' 处（拼完不能再填）';
-        if (fl.noAp) flatTxt += '，另有 ' + fl.noAp + ' 个没有外观流、印不出来';
-      }
-    }
-    var ol = n.outline || null;
-    var olTxt = '';
-    if (ol) {
-      if (!ol.on) olTxt = '没生成书签目录（按你的选择）';
-      else if (ol.err) olTxt = '书签没写成（' + ol.err + '）';
-      else if (ol.mode === 'source') {
-        olTxt = '书签沿用原件 ' + ol.items + ' 条（' + ol.mapped + ' 条能点到纸上' +
-          (ol.dropped ? '，' + ol.dropped + ' 条指向没拼进来的页、已丢' : '') + '）';
-      } else if (ol.fallback === 'empty') {
-        olTxt = '原件没有书签，已按每页一条生成 ' + ol.items + ' 条';
-      } else {
-        olTxt = '书签目录 ' + ol.items + ' 条（每页一条，跳到这一页缩放后的左上角）' +
-          (ol.dup ? '，同一页拼多格去重 ' + ol.dup + ' 条' : '');
-      }
-    }
-    var pn = n.pageNum || null;
-    var pnTxt = '';
-    if (pn && pn.on) {
-      pnTxt = '每格印原页码 ' + pn.drawn + ' 处（' + pn.size + ' 磅小字，底部居中）' +
-        (pn.skipped ? '，' + pn.skipped + ' 格太小没印' : '');
-    }
-    /* 体积上限：达标就说压到多少，压不动就说「还是超」，两种结果不许用同一句话 */
-    var cp = res.cap || null;
-    var capTxt = '';
-    if (cp) {
-      if (!cp.ok) capTxt = '压到最小还是 ' + PT.fmtSize(cp.toBytes) + '，仍超上限 ' + cp.targetMB + ' MB';
-      else if (cp.alreadyUnder) capTxt = '体积没超上限 ' + cp.targetMB + ' MB，没压';
-      else capTxt = '压到 ' + PT.fmtSize(cp.toBytes) + '（上限 ' + cp.targetMB + ' MB）' +
-        (cp.fonted ? '，其中 ' + cp.fonted + ' 份瘦了嵌入字体' : '');
-    }
-    $('#nupList').innerHTML = rows + '<li><span class="muted">' + PT.escapeHtml(line) + '｜' + scale + '｜' +
-      (bk ? PT.escapeHtml('小册子：' + bk.hint + '，折缝在左边；空白格是补的页，纸上不画东西｜') : '') +
-      PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + '｜正文没改，存成了 ' + PT.escapeHtml(base) +
-      (annotsTxt ? '｜' + PT.escapeHtml(annotsTxt) : '') +
-      (flatTxt ? '｜' + PT.escapeHtml(flatTxt) : '') +
-      (olTxt ? '｜' + PT.escapeHtml(olTxt) : '') +
-      (pnTxt ? '｜' + PT.escapeHtml(pnTxt) : '') +
-      (capTxt ? '｜' + PT.escapeHtml(capTxt) : '') + '</li>' + bad;
-    if (c) {
-      logNote(c.name, '拼图', bk ? '小册子 ' + n.placed + ' 页配成 ' + n.sheets + ' 面'
-        : n.placed + ' 页拼成 ' + n.sheets + ' 张', line + ' · ' + scale +
-        (bk ? ' · ' + bk.hint + ' · 补白 ' + bk.blanks + ' 格' : '') + ' · ' +
-        PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + ' · 正文没改' +
-        (an && an.on && an.carried ? ' · 批注 ' + an.carried + ' 条（链接 ' + an.links + ' 条，落位 ' +
-          an.linksMapped + '，死链 ' + an.linksDropped + '）' : '') +
-        (an && !an.on ? ' · 批注和链接按选择没搬' : '') +
-        (fl && fl.widgets ? (fl.on && fl.drawn ? ' · 控件值印到纸面 ' + fl.drawn + ' 处'
-          : ' · 控件值没印到纸上（' + fl.widgets + ' 个）') : '') +
-        (ol && ol.on && !ol.err ? ' · 书签 ' + (ol.mode === 'source' ? '沿用原件 ' : '') + ol.items + ' 条' +
-          (ol.mode === 'source'
-            ? '（落位 ' + ol.mapped + '，丢 ' + ol.dropped + '）'
-            : (ol.dup ? '（去重 ' + ol.dup + '）' : '') +
-              (ol.fallback === 'empty' ? '（原件无书签，回退每页一条）' : '')) : '') +
-        (ol && !ol.on ? ' · 书签目录按选择没生成' : '') +
-        (pn && pn.on ? ' · 每格印页码 ' + pn.drawn + ' 处' + (pn.skipped ? '（' + pn.skipped + ' 格太小没印）' : '') : '') +
-        (cp ? ' · 上限 ' + cp.targetMB + ' MB：' +
-          (cp.ok ? (cp.alreadyUnder ? '没超、没压' : '已压到 ' + cp.toBytes + ' 字节') : '压不进去（最小 ' + cp.toBytes + ' 字节）')
-          : ''),
-        (n.placed && (!cp || cp.ok)) ? 'ok' : 'warn');
-    }
-  }
-
-  async function runNup() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('拼图只支持 PDF', true);
-    var total = c.info && c.info.count ? c.info.count : 0;
-    var opts;
-    try { opts = nupOpts(total); } catch (e) { return nupFail(e); }
-    var cap = 0;
-    try {
-      if ($('#nupCapOn').checked) {
-        var cv = String($('#nupCapMB').value || '').trim();
-        if (!cv) throw new Error('勾了「每份产物不超过」，得填上上限（单位 MB）');
-        cap = Number(cv);
-        if (!isFinite(cap) || cap < 0.02 || cap > 2048) throw new Error('每份上限得在 0.02～2048 MB 之间（现在是 ' + cv + '）');
-      }
-    } catch (e) { return nupFail(e); }
-    $('#nupSum').textContent = '正在拼图…';
-    $('#nupList').innerHTML = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return nupFail(e); }
-    var res;
-    try { res = await PT.pdf.nUp(src, opts); } catch (e) { return nupFail(e); }
-    var n = res.nup;
-    var stem = PT.stripExt(c.name) + (n.booklet ? '_小册子' : '_拼图' + n.rows + 'x' + n.cols);
-    var base = stem + '.pdf';
-    /* 一整张纸上缩着好几页照片时，拼完常常大到发不出去：接上拆分 / 整理 / 合并用的那条「每份上限」。
-       压不动就交出压到最小的那份并照实说「还是超」，不在面板上假装达标。 */
-    if (cap) {
-      var capTarget = cap * 1024 * 1024;
-      if (res.bytes.length > capTarget) {
-        $('#nupSum').textContent = '正在把拼好的 PDF 压到 ' + cap + ' MB 以内…';
-        var capOne, capRes;
-        try {
-          capOne = [{ name: base, data: res.bytes }];
-          capRes = await PT.pdf.capOutputs(capOne, cap, {});
-        } catch (e) { return nupFail(e); }
-        res.bytes = capOne[0].data;
-        res.outputBytes = res.bytes.length;
-        res.cap = { on: true, targetMB: cap, targetBytes: capRes.targetBytes,
-                    fromBytes: capRes.beforeBytes, toBytes: res.bytes.length,
-                    ok: res.bytes.length <= capRes.targetBytes, capped: capRes.capped > 0,
-                    fonted: capRes.fonted };
-      } else {
-        res.cap = { on: true, targetMB: cap, targetBytes: Math.round(capTarget),
-                    fromBytes: res.bytes.length, toBytes: res.bytes.length,
-                    ok: true, alreadyUnder: true, capped: false, fonted: 0 };
-      }
-      $('#nupSum').textContent = '正在拼图…';
-    }
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], stem);
-      lastNup = { entry: c, res: res, at: new Date().toLocaleString() };
-      paintNup(res, base);
-      if (!n.placed) toast('一页都没拼上去，纸太小或格子太多', true);
-      else toast(out.kind === 'dir' ? '拼好的 PDF 已存到输出文件夹' : '拼好的 PDF 已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      if (c) logNote(c.name, '拼图', '拼好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  /* ---------------- 表单字段：读清单 → 改值 → 另存副本（只改字段的值，版面一个字不动） ---------------- */
-  var lastForm = null;
-
-  function formTypeLabel(g) {
-    if (g.ft === 'Sig') return '签名字段';
-    if (g.ft === 'Tx') return g.password ? '密码框' : (g.fileSelect ? '附件框' : (g.multiline ? '多行文本' : '文本'));
-    if (g.ft === 'Btn') return g.pushbutton ? '按钮' : (g.radio ? '单选（' + g.states.length + ' 个选项）' : '勾选框');
-    if (g.ft === 'Ch') return g.multiselect ? '可多选的列表' : '下拉 / 列表';
-    return g.ft ? ('类型为 /' + g.ft) : '认不出的字段';
-  }
-
-  /* 同名可能有好几条字典（单选组、跨页控件），面板上并成一行来填 */
-  function formGroups(fields) {
-    var out = [], idx = {};
-    (fields || []).forEach(function (x) {
-      if (x.bad || !x.full) return;
-      var g = idx[x.full];
-      if (!g) {
-        g = idx[x.full] = {
-          name: x.full, ft: x.ft, page: x.page || 0, entries: 0,
-          states: [], hasOff: false, options: [], picked: '', vals: [], value: '',
-          readOnly: true, multiline: false, password: false, fileSelect: false,
-          pushbutton: false, radio: false, multiselect: false, sig: false
-        };
-        out.push(g);
-      }
-      g.entries++;
-      if (!g.page) g.page = x.page || 0;
-      g.readOnly = g.readOnly && x.readOnly;
-      g.multiline = g.multiline || x.multiline;
-      g.password = g.password || x.password;
-      g.fileSelect = g.fileSelect || x.fileSelect;
-      g.pushbutton = g.pushbutton || x.pushbutton;
-      g.radio = g.radio || x.radio;
-      g.multiselect = g.multiselect || x.multiselect;
-      g.sig = g.sig || x.ft === 'Sig';
-      if (x.ft === 'Btn') {
-        x.states.on.forEach(function (s) { if (g.states.indexOf(s.text) < 0) g.states.push(s.text); });
-        if (x.states.off) g.hasOff = true;
-        if (x.value && x.value !== 'Off' && g.picked.indexOf(x.value) < 0) g.picked += (g.picked ? '、' : '') + x.value;
-      } else {
-        if (x.ft === 'Ch') {
-          x.options.forEach(function (o) {
-            if (!g.options.some(function (y) { return y.export === o.export; })) g.options.push(o);
-          });
-        }
-        (x.values && x.values.length ? x.values : (x.value ? [x.value] : [])).forEach(function (v) {
-          if (v && g.vals.indexOf(v) < 0) g.vals.push(v);
-        });
-      }
-    });
-    out.forEach(function (g) {
-      g.type = formTypeLabel(g);
-      g.current = g.ft === 'Btn' ? (g.picked || '没勾') : (g.vals.join('、') || '（空）');
-      g.submit = g.ft === 'Btn' ? (g.picked || 'Off') : g.vals.join('、');
-      /* 单选组本该只有一个选中项；有些工具（含 MuPDF 生成的夹具）把同名几条都写成选中，
-         这种文件本身就不对，面板上必须说出来，否则用户看到「男、女」会以为工具读错了。 */
-      g.conflict = (g.ft === 'Btn' && g.radio && g.picked.indexOf('、') >= 0) ? g.picked.split('、').length : 0;
-      g.lock = g.sig ? '这是签好名的字段，本工具一律不碰（改了签名就作废）'
-        : g.readOnly ? '这个字段被设为只读，写不进去'
-        : g.password ? '密码框的值要加密存，这里不猜'
-        : g.fileSelect ? '这个字段要的是附件文件，不是文字'
-        : g.pushbutton ? '这是个按钮，按下触发动作，没有可填的值'
-        : (g.ft !== 'Tx' && g.ft !== 'Btn' && g.ft !== 'Ch') ? '认不出的字段类型，不动它' : '';
-      g.control = g.lock ? '' : (g.ft === 'Tx' ? (g.multiline ? 'area' : 'text')
-        : g.ft === 'Btn' ? 'select' : (g.multiselect ? 'text' : 'select'));
-    });
-    return out;
-  }
-
-  function paintFormRows() {
-    var html = lastForm.groups.map(function (g, i) {
-      var head = '<span class="fname">' + PT.escapeHtml(g.name) +
-        '<i>' + (g.page ? '第 ' + g.page + ' 页 · ' : '没挂在页上 · ') + PT.escapeHtml(g.type) + '</i></span>';
-      var ctl;
-      if (g.control === 'select') {
-        var opts = [];
-        if (g.ft === 'Btn') {
-          g.states.forEach(function (s) { opts.push([s, s]); });
-          if (g.hasOff || !opts.length) opts.push(['Off', '不勾 / 取消']);
-        } else {
-          g.options.forEach(function (o) { opts.push([o.export, o.display || o.export]); });
-        }
-        ctl = '<select class="fval">' + opts.map(function (o) {
-          return '<option value="' + PT.escapeHtml(o[0]) + '"' + (o[0] === g.submit ? ' selected' : '') + '>' +
-            PT.escapeHtml(o[1]) + '</option>';
-        }).join('') + '</select>';
-        if (!opts.length) { g.lock = '这个字段在文件里没给出可选项，不知道能填什么'; g.control = ''; ctl = '<input class="fval" disabled>'; }
-      } else if (g.control === 'area') {
-        ctl = '<textarea class="fval" rows="2">' + PT.escapeHtml(g.submit) + '</textarea>';
-      } else if (g.control === 'text') {
-        ctl = '<input class="fval" type="text" value="' + PT.escapeHtml(g.submit) + '"' +
-          (g.ft === 'Ch' ? ' placeholder="多个值用、隔开"' : '') + '>';
-      } else {
-        ctl = '<input class="fval" type="text" disabled value="' + PT.escapeHtml(g.vals.join('、') || '') + '">';
-      }
-      var note = g.lock ? '<span class="fnote warn">' + PT.escapeHtml(g.lock) + '</span>'
-        : '<span class="fnote muted">现在填的是「' + PT.escapeHtml(g.current) + '」' +
-          (g.entries > 1 ? ' · 同名 ' + g.entries + ' 条一起改' : '') + '</span>' +
-          (g.conflict ? '<span class="fnote warn">这组里有 ' + g.conflict + ' 个选项同时被标成选中（文件本身就不对），' +
-            '随便改一个就统一过来</span>' : '');
-      return '<div class="formrow" data-i="' + i + '">' + head + ctl + note + '</div>';
-    }).join('');
-    $('#formList').innerHTML = html || '<p class="muted">这份没有可填的表单字段。</p>';
-  }
-
-  function openFormBox() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('填表格字段只支持 PDF', true);
-    var box = $('#formBox');
-    box.hidden = false;
-    box.scrollIntoView({ block: 'nearest' });
-    $('#formSum').textContent = '正在读字段…';
-    $('#formList').innerHTML = '';
-    $('#formOut').innerHTML = '';
-    $('#btnFormExport').hidden = true;
-    $('#formXfaWrap').hidden = true;
-    $('#formDropXfa').checked = false;
-    reloadForm();
-  }
-
-  async function reloadForm() {
-    var c = cur();
-    if (!c) return;
-    $('#formSum').textContent = '正在读字段…';
-    $('#formTip').textContent = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return formFail(e); }
-    var info;
-    try { info = await PT.pdf.formFields(src, {}); } catch (e) { return formFail(e); }
-    if (!info.hasForm || !info.total) {
-      lastForm = null;
-      $('#formSum').textContent = '';
-      $('#formList').innerHTML = '<p class="muted">这份 PDF 里没有表单字段（没有可填写的框）。</p>';
-      logNote(c.name, '填表', '没有表单字段', info.pages + ' 页，一个可填字段也没有', 'muted');
-      return;
-    }
-    lastForm = { entry: c, info: info, groups: [], res: null };
-    lastForm.groups = formGroups(info.fields);
-    paintFormRows();
-    $('#formXfaWrap').hidden = !info.xfa;
-    $('#formTip').textContent = '改过的行会描蓝，只有和原来不一样的才写进新副本';
-    var sum = info.total + ' 条字段（文本 ' + info.counts.text + ' · 勾选/单选 ' + info.counts.button +
-      ' · 下拉/列表 ' + info.counts.choice + (info.counts.sig ? ' · 签名 ' + info.counts.sig : '') + '）· ' + info.pages + ' 页' +
-      (info.sigFlags ? ' · 有签名域' : '');
-    $('#formSum').textContent = sum;
-    lastForm.headSum = sum;
-    $('#btnFormExport').hidden = false;
-    $$('#formList .fval').forEach(function (el) {
-      el.addEventListener('input', markFormChanged);
-      el.addEventListener('change', markFormChanged);
-    });
-  }
-
-  function markFormChanged(e) {
-    var row = e.target.closest ? e.target.closest('.formrow') : null;
-    if (!row || !lastForm) return;
-    var g = lastForm.groups[parseInt(row.getAttribute('data-i'), 10)];
-    if (!g) return;
-    var now = e.target.value;
-    var same = g.ft === 'Tx' && !g.multiselect
-      ? String(now).replace(/\r\n/g, '\n') === g.submit
-      : String(now).trim() === String(g.submit).trim();
-    row.className = 'formrow' + (same ? '' : ' changed');
-    var touched = $$('#formList .formrow.changed').length;
-    $('#formSum').textContent = touched ? '已经改了 ' + touched + ' 个字段，点「生成填好的副本」写进去' : lastForm.headSum;
-  }
-
-  function formFills() {
-    return $$('#formList .formrow.changed').map(function (row) {
-      var g = lastForm.groups[parseInt(row.getAttribute('data-i'), 10)];
-      var el = row.querySelector('.fval');
-      return { name: g.name, value: g.ft === 'Tx' && !g.multiselect ? el.value : String(el.value).trim() };
-    }).filter(function (x) { return x.name; });
-  }
-
-  function formFail(e) {
-    var msg = (e && e.message) || String(e);
-    $('#formSum').textContent = '';
-    $('#formList').innerHTML = '<li class="warn">' + PT.escapeHtml(msg) + '</li>';
-    if (msg.indexOf('口令') >= 0) $('#formList').innerHTML += '<p class="muted">带口令的件先回到拆分页解锁，再来填表。</p>';
-    var c = cur();
-    if (c) logNote(c.name, '填表', '没动手（已拦下）', msg, 'warn');
-  }
-
-  async function runFillForm() {
-    var c = cur();
-    if (!c) return;
-    if (!lastForm || lastForm.entry !== c) return toast('先读一遍字段再填', true);
-    var fills = formFills();
-    if (!fills.length) {
-      $('#formOut').innerHTML = '<li><span class="muted">一个字也没改，不用生成新副本。</span></li>';
-      return;
-    }
-    $('#formSum').textContent = '正在写入…';
-    $('#formOut').innerHTML = '';
-    var src;
-    try { src = await checkSource(c); } catch (e) { return formFail(e); }
-    var res;
-    try {
-      res = await PT.pdf.fillForm(src, fills, { dropXfa: !$('#formXfaWrap').hidden && $('#formDropXfa').checked });
-    } catch (e) { return formFail(e); }
-    lastForm.res = res;
-    if (!res.bytes) {
-      paintFormOut(res, null);
-      $('#formOut').innerHTML = '<li><span class="muted">这次没有任何值真的改动（填进去的和原来一样，或有 ' +
-        (res.rejected.length + res.missing.length) + ' 个没写成），所以不落一份「什么都没改」的副本。</span></li>' +
-        $('#formOut').innerHTML;
-      $('#formSum').textContent = '没改动，所以没生成新副本（' + $('#formSum').textContent + '）';
-      lastForm.headSum = $('#formSum').textContent;
-      logNote(c.name, '填表', '没改动（值和原来一样）', '请求 ' + res.asked + ' 个 · 拦下 ' + res.rejected.length + ' 个', 'warn');
-      return;
-    }
-    var base = PT.stripExt(c.name) + '_已填表.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: base, data: res.bytes }], PT.stripExt(c.name) + '_填表');
-      paintFormOut(res, out);
-      lastForm.headSum = $('#formSum').textContent;
-      logFormTrail(c, res);
-      if (res.verify.checked && res.verify.left) toast('写好了，但产物自查有 ' + res.verify.left + ' 个字段回读对不上，别当已填准', true);
-      else if (res.rejected.length) toast('写了 ' + res.rows.length + ' 个字段，另有 ' + res.rejected.length + ' 个被拦下（下面写清楚为什么）', true);
-      else toast(out.kind === 'dir' ? '填好的副本已存到输出文件夹' : '填好的副本已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '填表', '改好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  /* 压平表单：把纸面上的值固定下来（逐页把控件外观画进正文，再删控件与 /AcroForm）。
-     签名 / XFA / 待重绘 / 缺外观的件由引擎当场拦下，理由原样转给使用者。 */
-  async function runFlattenForm() {
-    var c = cur();
-    if (!c) return;
-    if (c.kind !== 'pdf') return toast('压平表单只支持 PDF', true);
-    var src;
-    try { src = await checkSource(c); } catch (e) { return formFail(e); }
-    $('#formSum').textContent = '正在压平…';
-    $('#formOut').innerHTML = '';
-    var res;
-    try { res = await PT.pdf.flattenForm(src, {}); } catch (e) {
-      var msg = (e && e.message) || String(e);
-      $('#formSum').textContent = '';
-      $('#formOut').innerHTML = '<li class="wrp"><span class="warn">没压平</span><span class="nm wt">' +
-        PT.escapeHtml(msg) + '</span></li>';
-      logNote(c.name, '压平表单', '没动手（已拦下）', msg, 'warn');
-      toast(msg, true);
-      return;
-    }
-    if (!res.total) {
-      var why = (res.notes && res.notes[0]) || '这份没有表单字段';
-      $('#formSum').textContent = '';
-      $('#formOut').innerHTML = '<li><span class="muted">' + PT.escapeHtml(why) + '，不用压平。</span></li>';
-      logNote(c.name, '压平表单', '没有表单字段', why, 'muted');
-      return;
-    }
-    if (!res.check || !res.check.ok) {
-      var bad = res.check && res.check.problems && res.check.problems.length
-        ? res.check.problems.join('；') : '没拿到自查结果';
-      $('#formSum').textContent = '';
-      $('#formOut').innerHTML = '<li class="wrp"><span class="warn">产物自查没通过</span><span class="nm wt">' +
-        PT.escapeHtml(bad) + '；这份没保存。</span></li>';
-      logNote(c.name, '压平表单', '产物自查没通过', bad, 'warn');
-      toast('压平后自查没通过，没保存', true);
-      return;
-    }
-    var name = PT.stripExt(c.name) + '_表单已压平.pdf';
-    try {
-      var out = await PT.emitOutputs([{ name: name, data: res.bytes }], PT.stripExt(c.name) + '_压平表单');
-      paintFlattenOut(res);
-      logNote(c.name, '压平表单', '压平了 ' + res.drawn + ' 个控件',
-        '逐页 ' + res.perPage.map(function (x) { return '第' + x.page + '页 ' + x.n + ' 个'; }).join('、') +
-        ' · 回收 ' + res.purged + ' 个对象 · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) +
-        ' · 仍是 ' + res.pages + ' 页', 'ok');
-      toast(out.kind === 'dir' ? '压平好的副本已存到输出文件夹' : '压平好的副本已开始下载');
-    } catch (e) {
-      failToast(e, '产物保存失败');
-      logNote(c.name, '压平表单', '压好了但没存下', (e && e.message) || String(e), 'warn');
-    }
-  }
-
-  function paintFlattenOut(res) {
-    var ft = res.byFt || {}, kinds = [];
-    if (ft.Tx) kinds.push('文本 ' + ft.Tx);
-    if (ft.Btn) kinds.push('勾选/单选 ' + ft.Btn);
-    if (ft.Ch) kinds.push('下拉/列表 ' + ft.Ch);
-    if (ft['?']) kinds.push('类型未知 ' + ft['?']);
-    var li = [];
-    li.push('<li class="wrp"><span class="ok">已压平</span><span class="nm wt">' + res.drawn +
-      ' 个控件烘进纸面' + (kinds.length ? '（' + kinds.join(' · ') + '）' : '') +
-      '，控件与 /AcroForm 都删掉了，纸面上还能选中、还能搜到这些字</span></li>');
-    li.push('<li><span class="muted">逐页</span><span class="nm">' +
-      res.perPage.map(function (x) { return '第 ' + x.page + ' 页 ' + x.n + ' 个'; }).join('、') + '</span></li>');
-    li.push('<li><span class="muted">体积</span><span class="nm">' + PT.fmtSize(res.inputBytes) + ' → ' +
-      PT.fmtSize(res.outputBytes) + '（回收 ' + res.purged + ' 个对象）· 仍是 ' + res.pages + ' 页 · 正文一个字没改</span></li>');
-    li.push('<li class="wrp"><span class="ok">产物自查</span><span class="nm wt">把产物重新打开读了一遍：' +
-      res.check.pages + ' 页、控件 ' + res.check.widgetsLeft + ' 个、AcroForm ' +
-      (res.check.acroForm ? '还在' : '已删') + '</span></li>');
-    $('#formOut').innerHTML = li.join('');
-    $('#formSum').textContent = '压平了 ' + res.drawn + ' 个控件 · 仍是 ' + res.pages + ' 页 · 版式没动';
-  }
-
-  function paintFormOut(res, out) {
-    var li = [];
-    res.rows.forEach(function (r) {
-      li.push('<li><span class="ok">已写入</span><span class="nm">' + (r.page ? '第 ' + r.page + ' 页 · ' : '') +
-        PT.escapeHtml(r.name) + '：' + PT.escapeHtml(r.from || '（空）') + ' → ' + PT.escapeHtml(r.to) + '</span></li>');
-    });
-    res.rejected.forEach(function (r) {
-      li.push('<li class="wrp"><span class="warn">没写</span><span class="nm wt">' + PT.escapeHtml(r.name) +
-        '（想填「' + PT.escapeHtml(r.value) + '」）：' + PT.escapeHtml(r.why) + '</span></li>');
-    });
-    res.missing.forEach(function (n) {
-      li.push('<li><span class="warn">查无此字段</span><span class="nm">' + PT.escapeHtml(n) + '</span></li>');
-    });
-    if (res.repaint) {
-      li.push('<li class="wrp"><span class="muted">纸上重绘</span><span class="nm wt">这 ' + res.repaint +
-        ' 个字段原本把值画成了图（外观流）。本工具只改值、不重画，已按 PDF 规范打上「需要重绘」标记：' +
-        'Adobe Reader、浏览器、MuPDF 这类打开就是新值；只认现成外观的老工具可能仍显示旧值。</span></li>');
-    }
-    if (res.verify.checked) {
-      li.push(res.verify.left
-        ? '<li class="wrp"><span class="warn">产物自查</span><span class="nm wt">回读对不上 ' + res.verify.left + ' 个：' +
-          PT.escapeHtml(res.verify.mismatch.map(function (m) { return m.name + ' 想要「' + m.want + '」读回来「' + m.got + '」'; }).join('；')) + '</span></li>'
-        : '<li class="wrp"><span class="ok">产物自查</span><span class="nm wt">把新副本重新打开读了一遍，' + res.verify.n + ' 个字段回读全部对上</span></li>');
-    }
-    if (res.xfaDropped) {
-      li.push('<li class="wrp"><span class="ok">XFA 副本</span><span class="nm wt">按勾选删掉了 ' + res.xfaDropped + ' 段动态表单数据，AcroForm 字段照常读得出</span></li>');
-    }
-    if (out) {
-      li.push('<li class="wrp"><span class="muted">产物</span><span class="nm wt">' + PT.escapeHtml(PT.stripExt(lastForm.entry.name) + '_已填表.pdf') +
-        ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + ' · 仍是 ' + res.pages + ' 页 · 版式没动</span></li>');
-    }
-    $('#formOut').innerHTML = li.join('');
-    $('#formSum').textContent = '写了 ' + res.rows.length + ' 个字段' +
-      (res.same ? ' · 另有 ' + res.same + ' 个和原来一样' : '') +
-      (res.rejected.length ? ' · 拦下 ' + res.rejected.length + ' 个' : '') +
-      (res.missing.length ? ' · 查无此字段 ' + res.missing.length + ' 个' : '') +
-      ' · 仍是 ' + res.pages + ' 页';
-    $('#btnFormExport').hidden = false;
-  }
-
-  function logFormTrail(c, res) {
-    logNote(c.name, '填表', res.rows.length ? '写了 ' + res.rows.length + ' 个字段' : '一个字段也没改成',
-      res.rows.map(function (r) { return (r.page ? '第' + r.page + '页 ' : '') + r.name + '：' + (r.from || '空') + '→' + r.to; }).join('；') +
-      ' · ' + PT.fmtSize(res.inputBytes) + ' → ' + PT.fmtSize(res.outputBytes) + ' · 仍是 ' + res.pages + ' 页' +
-      (res.repaint ? ' · ' + res.repaint + ' 个字段需阅读器重绘' : ''), 'ok');
-    if (res.rejected.length) {
-      logNote(c.name, '填表', '有字段被拦下', res.rejected.map(function (r) { return r.name + '：' + r.why; }).join('；'), 'warn');
-    }
-    if (res.verify.checked && res.verify.left) {
-      logNote(c.name, '填表', '产物自查对不上', res.verify.mismatch.map(function (m) {
-        return m.name + ' 想要「' + m.want + '」读回来「' + m.got + '」';
-      }).join('；'), 'warn');
-    }
-  }
-
-  function formCsv() {
-    var c = lastForm.entry, res = lastForm.res;
-    var changed = {};
-    if (res) {
-      res.rows.forEach(function (r) { changed[r.name] = r.to; });
-      res.rejected.forEach(function (r) { changed[r.name] = '没写：' + r.why; });
-      res.missing.forEach(function (n) { changed[n] = '查无此字段'; });
-    }
-    var lines = [['文件', '页码', '字段名', '类型', '现在的值', '可填的值', '本次改成', '说明'].map(csvCell).join(',')];
-    lastForm.groups.forEach(function (g) {
-      lines.push([c.name, g.page || '', g.name, g.type, g.ft === 'Btn' ? (g.picked || '没勾') : g.vals.join('、'),
-        (g.ft === 'Btn' ? g.states.concat(g.hasOff ? ['不勾/取消'] : []).join('/') :
-          g.options.map(function (o) { return o.display || o.export; }).join('/')),
-        changed[g.name] || '', g.lock || ''].map(csvCell).join(','));
-    });
-    return '\uFEFF' + lines.join('\r\n');
-  }
-
-  async function exportForm() {
-    if (!lastForm) return toast('先读一遍字段，再导出清单', true);
-    var name = '表单字段清单_' + PT.stripExt(lastForm.entry.name) + '.csv';
-    try {
-      var r = await PT.emitOutputs([{ name: name, data: new TextEncoder().encode(formCsv()) }], '表单字段清单');
-      toast(r.kind === 'dir' ? '字段清单已保存到输出文件夹' : '字段清单已开始下载');
-    } catch (e) {
-      failToast(e, '导出失败');
-    }
-  }
+  /* ---------------- 下面几块面板已搬到按需文件，首屏只留同名入口 ----------------
+     水印 / 页码 / 转方向 / 拼图 → web/js/ui-pdf-ops.js（点开对应面板才加载）
+     表单字段                    → web/js/ui-form.js（点「填表格字段」才加载）
+     入口函数和加载器在文件末尾「按需界面模块」一节。 */
 
   /* ---------------- 预览 + 勾选 ---------------- */
   var thumbObserver = null;
@@ -4345,6 +2999,77 @@
     else toast('校验完成：' + rep.total + ' 份全部通过');
   }
 
+  /* ---------------- 按需界面模块：公共出口 / 加载 / 同名入口 ----------------
+     附件、水印、页码、转方向、拼图、表单这六块，只有点开对应面板时才需要执行，
+     所以代码在 web/js/ui-*.js，由 index.html 的 data-pt-src 占位登记。
+     这里保留原来的函数名当入口：第一次点的时候先按组取那一份（PT.ensureGroup，
+     和引擎用的是同一个加载器），取回来再转给它。单文件构建把同一批占位填成内联
+     代码，file:// 双击不需要任何网络请求。
+     模块从 PT.app 取首屏的公共工具，读写同一份状态，不另造一套。 */
+  var UI_GROUPS = { att: 'ui-att', pdfops: 'ui-pdfops', form: 'ui-form' };
+  var uiReady = {}, PTAPP = (PT.app = PT.app || {});
+
+  PTAPP.uiState = UISTATE;
+  PTAPP.$ = $;
+  PTAPP.$$ = $$;
+  PTAPP.cur = cur;
+  PTAPP.pageList = pageList;
+  PTAPP.checkSource = checkSource;
+  PTAPP.toast = toast;
+  PTAPP.failToast = failToast;
+  PTAPP.logNote = logNote;
+
+  function uiModule(name) {
+    if (uiReady[name]) return uiReady[name];
+    var mod = PT.ui && PT.ui[name];
+    if (mod) { uiReady[name] = Promise.resolve(mod); return uiReady[name]; }
+    var group = UI_GROUPS[name];
+    if (!group) return Promise.reject(new Error('没有这个界面模块：' + name));
+    var p = PT.ensureGroup(group).then(function () {
+      var m = PT.ui && PT.ui[name];
+      if (!m) throw new Error('界面模块没登记：' + name + '（' + group + '）');
+      return m;
+    });
+    uiReady[name] = p;
+    p.catch(function () { uiReady[name] = null; });   // 加载失败允许重试
+    return p;
+  }
+
+  function uiCall(name, fn, arg) {
+    var mod = null;
+    return uiModule(name).then(function (m) {
+      mod = m;
+      return m[fn](arg);
+    }).catch(function (e) {
+      /* 加载失败说「打不开」，模块里抛出来的说「没做完」，别把两种原因混在一起 */
+      failToast(e, mod ? '这个面板没能做完' : '面板没能打开');
+    });
+  }
+
+  function openAtts() { return uiCall('att', 'open'); }
+  function exportAtts() { return uiCall('att', 'exportAll'); }
+  function runAttDelete(all) { return uiCall('att', 'remove', all); }
+
+  function openMarkBox() { return uiCall('pdfops', 'openMark'); }
+  function runWatermark() { return uiCall('pdfops', 'runMark'); }
+  function wmPickFile(f) { return uiCall('pdfops', 'pickWm', f); }
+  function syncWmPos() { return uiCall('pdfops', 'syncWmPos'); }
+  function syncWmKind() { return uiCall('pdfops', 'syncWmKind'); }
+  function openPnBox() { return uiCall('pdfops', 'openPn'); }
+  function runPagenum() { return uiCall('pdfops', 'runPn'); }
+  function openRotBox() { return uiCall('pdfops', 'openRot'); }
+  function runRotate() { return uiCall('pdfops', 'runRot'); }
+  function openNupBox() { return uiCall('pdfops', 'openNup'); }
+  function runNup() { return uiCall('pdfops', 'runNup'); }
+  function syncNupBooklet() { return uiCall('pdfops', 'syncNupBooklet'); }
+  function syncNupOutline() { return uiCall('pdfops', 'syncNupOutline'); }
+
+  function openFormBox() { return uiCall('form', 'open'); }
+  function reloadForm() { return uiCall('form', 'reload'); }
+  function runFillForm() { return uiCall('form', 'fill'); }
+  function runFlattenForm() { return uiCall('form', 'flatten'); }
+  function exportForm() { return uiCall('form', 'exportCsv'); }
+
   /* ---------------- 事件绑定 ---------------- */
   function init() {
     if (window.pdfjsLib) {
@@ -4398,13 +3123,13 @@
       $('#markBox').hidden = true;
       $('#pnBox').hidden = true;
       $('#rotBox').hidden = true;
-      lastMark = null; lastPn = null; lastRot = null; lastForm = null; lastDiff = null; lastAtt = null; metaOwner = null;
+      UISTATE.mark = null; UISTATE.pn = null; UISTATE.rot = null; UISTATE.form = null; lastDiff = null; UISTATE.att = null; metaOwner = null;
       if ($('#btnDiffReport')) $('#btnDiffReport').disabled = true;
       if ($('#btnDiffPx')) $('#btnDiffPx').disabled = true;
       if ($('#diffPxBox')) $('#diffPxBox').hidden = true;
       if ($('#diffPxCanvas')) $('#diffPxCanvas').innerHTML = '';
-      if (wmImage && wmImage.url) URL.revokeObjectURL(wmImage.url);
-      wmImage = null;
+      if (UISTATE.wmImage && UISTATE.wmImage.url) URL.revokeObjectURL(UISTATE.wmImage.url);
+      UISTATE.wmImage = null;
       $('#results').innerHTML = '';
       lastManifest = null;
       if ($('#manifestBox')) $('#manifestBox').hidden = true;
@@ -4457,26 +3182,26 @@
     $('#btnAttDel').addEventListener('click', function () { runAttDelete(false); });
     $('#btnAttDelAll').addEventListener('click', function () { runAttDelete(true); });
     $('#btnAttClose').addEventListener('click', function () {
-      lastAtt = null;
+      UISTATE.att = null;
       $('#attBox').hidden = true;
     });
     $('#btnMarkClose').addEventListener('click', function () {
-      lastMark = null;
+      UISTATE.mark = null;
       $('#markBox').hidden = true;
     });
     $('#btnPnRun').addEventListener('click', runPagenum);
     $('#btnPnClose').addEventListener('click', function () {
-      lastPn = null;
+      UISTATE.pn = null;
       $('#pnBox').hidden = true;
     });
     $('#btnRotRun').addEventListener('click', runRotate);
     $('#btnRotClose').addEventListener('click', function () {
-      lastRot = null;
+      UISTATE.rot = null;
       $('#rotBox').hidden = true;
     });
     $('#btnNupRun').addEventListener('click', runNup);
     $('#btnNupClose').addEventListener('click', function () {
-      lastNup = null;
+      UISTATE.nup = null;
       $('#nupBox').hidden = true;
     });
     $('#nupSheet').addEventListener('change', function () {
@@ -4512,7 +3237,7 @@
     $('#btnFormReload').addEventListener('click', reloadForm);
     $('#btnFormExport').addEventListener('click', exportForm);
     $('#btnFormClose').addEventListener('click', function () {
-      lastForm = null;
+      UISTATE.form = null;
       $('#formBox').hidden = true;
     });
     $('#btnChkClose').addEventListener('click', function () {
