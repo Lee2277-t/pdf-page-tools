@@ -36,13 +36,13 @@ jobs:
           # 单文件仍然要产（离线双击、Release 资产），只是不再兼任网站首页：
           # 它作为 /PDFPageTools-offline.html 随站点提供，构建脚本同一条。
           python scripts/build_release.py web
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: release/web
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
       - id: deployment_retry
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
