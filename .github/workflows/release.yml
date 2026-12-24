@@ -31,7 +31,7 @@ jobs:
           "$hash  pdf-page-tools-web.html" | Out-File -Encoding utf8 'pdf-page-tools-web.html.sha256'
           Get-Content 'pdf-page-tools-web.html.sha256'
       - name: publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             pdf-page-tools-web.html
