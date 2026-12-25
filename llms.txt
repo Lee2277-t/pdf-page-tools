@@ -1,0 +1,10 @@
+# pdf-page-tools
+
+> Local offline tool for splitting PDF, Word (`.docx`), and PowerPoint (`.pptx`) files by page count, chapters, page ranges, or keywords. Available as a single-file web app and an Electron desktop app (`v1.3.0`).
+
+## Usage
+
+- Live demo: https://lee2277-t.github.io/pdf-page-tools/
+- Releases: https://github.com/Lee2277-t/pdf-page-tools/releases/latest
+- Web build: `python scripts/build_release.py web`
+- Manifest tests: `python tests/test_manifest.py`
