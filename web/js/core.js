@@ -293,6 +293,7 @@
   /* ---------- 输出保存（浏览器 / Electron） ---------- */
 
   PT.io = {
+    useDir: null,           // null: 自动；false: 下载；true: 写入目录
     dirHandle: null,        // File System Access API 目录句柄（Chrome / Electron）
     nativeWriter: null,     // Electron 下由 preload 注入：async (relPath, Uint8Array) => void
     baseDir: '',            // nativeWriter 可用时的根目录
@@ -315,7 +316,15 @@
   PT.saveOne = async function (name, data) {
     if (PT.io.nativeWriter) return PT.io.nativeWriter(name, data);
     if (PT.io.dirHandle) {
-      var fh = await PT.io.dirHandle.getFileHandle(name, { create: true });
+      var parts = String(name).split('/');
+      if (parts.some(function (part) {
+        return !part || part === '.' || part === '..' || part.indexOf('\\') !== -1;
+      })) throw new Error('无效的相对输出路径');
+      var dir = PT.io.dirHandle;
+      for (var i = 0; i < parts.length - 1; i++) {
+        dir = await dir.getDirectoryHandle(parts[i], { create: true });
+      }
+      var fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
       var w = await fh.createWritable();
       await w.write(data);
       await w.close();
@@ -336,7 +345,9 @@
   PT.emitOutputs = async function (outputs, zipName, onProgress) {
     var toFiles = outputs.filter(function (o) { return o && o.data && o.data.length; });
     if (!toFiles.length) return { kind: 'none', count: 0 };
-    if (PT.io.nativeWriter || PT.io.dirHandle) {
+    var hasDir = !!(PT.io.nativeWriter || PT.io.dirHandle);
+    if (PT.io.useDir === true && !hasDir) throw new Error('没有可用的输出目录');
+    if (PT.io.useDir !== false && hasDir) {
       var sub = PT.sanitize(zipName.replace(/\.zip$/i, ''), 60);
       for (var i = 0; i < toFiles.length; i++) {
         await PT.saveOne(sub + '/' + toFiles[i].name, toFiles[i].data);

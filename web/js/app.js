@@ -3087,6 +3087,7 @@
         if (dirRadio) dirRadio.checked = true;
       }
     }
+    PT.io.useDir = outMode() === 'dir';
     if (!window.PTNative && /^https?:$/.test(window.location.protocol)) {
       $('#formTag').textContent = '在线版 · 本地处理';
       $('#downloadApp').hidden = false;
@@ -3254,10 +3255,12 @@
         var name = await PT.pickDirectory();
         $('#dirLabel').textContent = name || '未选择';
         $$('input[name=out]').forEach(function (r) { if (r.value === 'dir') r.checked = true; });
+        PT.io.useDir = true;
       } catch (e) { toast((e && e.message) || String(e), true); }
     });
     $$('input[name=out]').forEach(function (r) {
       r.addEventListener('change', function () {
+        PT.io.useDir = outMode() === 'dir';
         if (r.value === 'dir' && !PT.io.dirHandle && !PT.io.nativeWriter) $('#btnPickDir').click();
       });
     });
